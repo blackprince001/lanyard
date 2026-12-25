@@ -58,11 +58,12 @@ struct RootView: View {
                 Tips(model: model).offset(y: size.height + (model.songHangs ? Layout.song : 0)).transition(.opacity)
             }
             if !open, model.songHangs, let track = model.track {
-                SongBadge(track: track, art: model.art, width: Layout.songWidth(model))
+                SongBadge(track: track, art: model.art, wash: model.wash, width: Layout.songWidth(model))
                     .offset(y: size.height)
                     .transition(still ? .opacity : .offset(y: -Layout.song).combined(with: .opacity))
             }
             shape.fill(fill)
+                .overlay { if model.mode == .detail(.music) { MusicFill(wash: model.wash).clipShape(shape).transition(.opacity) } }
                 .shadow(color: .black.opacity(open ? 0.28 : 0), radius: 18, y: 8)
             content
                 .padding(.horizontal, flare)
@@ -124,6 +125,7 @@ struct Tips: View {
                 let active = model.isActive(badge)
                 UnevenRoundedRectangle(bottomLeadingRadius: 3, bottomTrailingRadius: 3)
                     .fill(badge.color)
+                    .overlay { if badge == .music { MusicFill(wash: model.wash).clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 3, bottomTrailingRadius: 3)) } }
                     .frame(width: 18, height: active ? Layout.tip : 4)
                     .animation(.easeOut(duration: 0.2), value: active)
             }
@@ -161,6 +163,7 @@ struct WingView: View {
 struct SongBadge: View {
     let track: Track
     let art: NSImage?
+    let wash: CGImage?
     let width: CGFloat
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
@@ -172,7 +175,7 @@ struct SongBadge: View {
         }
         .padding(.leading, 7).padding(.trailing, 13)
         .frame(width: width, height: Layout.song)
-        .background(Badge.music.color, in: UnevenRoundedRectangle(bottomLeadingRadius: 14, bottomTrailingRadius: 14, style: .continuous))
+        .background { MusicFill(wash: wash).clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 14, bottomTrailingRadius: 14, style: .continuous)) }
         .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Playing \(track.title) by \(track.artist)")
@@ -185,8 +188,7 @@ struct ArtView: View {
     let size: CGFloat, radius: CGFloat
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(art == nil ? Palette.pink : .clear)
-                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.white.opacity(art == nil ? 0.18 : 0)))
+            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.white.opacity(art == nil ? 0.18 : 0))
             if let art {
                 Image(nsImage: art).resizable().scaledToFill()
             } else {
@@ -398,7 +400,7 @@ struct MusicCard: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Badge.music.color, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .background { MusicFill(wash: model.wash).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous)) }
                 .shadow(color: .black.opacity(hovering ? 0.22 : 0.1), radius: hovering ? 10 : 4, y: hovering ? 5 : 2)
                 .contentShape(RoundedRectangle(cornerRadius: 22))
             }

@@ -7,7 +7,7 @@ Your Mac's notch, for people who build software. Coloured tips show below it so 
 3. **Jobs** tells you when a command passes or fails. Put `notch` in front of it: `notch cargo build`.
 4. **Timer** drains the outline of the notch as it runs.
 5. **Servers** lists what's running on which port, with Open and Stop.
-6. **Music** shows the cover, the song and a squiggly slider you can drag, with play, pause and skip. While something plays in Spotify or Apple Music, a small badge with the song hangs under the notch. Music in a browser isn't picked up.
+6. **Music** shows the cover, the song and a squiggly slider you can drag, with play, pause and skip. The badge takes its colours from the cover. While something plays in Spotify or Apple Music, a small badge with the song hangs under the notch. Music in a browser isn't picked up.
 7. **Battery** shows what's left and warns you at 20 and 10 percent.
 
 Other programs can hang badges too. See [Badges from other apps](#badges-from-other-apps).

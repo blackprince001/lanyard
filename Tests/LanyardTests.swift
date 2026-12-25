@@ -71,6 +71,32 @@ final class LanyardTests: XCTestCase {
         XCTAssertFalse(Artwork.isSpotifyImage(URL(string: "https://scdn.co.evil.com/a")!))
     }
 
+    func testCoverColorsStayReadable() throws {
+        func cover(_ left: NSColor, _ right: NSColor) -> NSImage {
+            NSImage(size: NSSize(width: 100, height: 100), flipped: false) { rect in
+                left.setFill(); rect.fill()
+                right.setFill(); NSRect(x: 50, y: 0, width: 50, height: 100).fill()
+                return true
+            }
+        }
+        func pixels(_ cover: NSImage) throws -> [SIMD3<Double>] {
+            let wash = try XCTUnwrap(CoverColors.wash(cover)), data = try XCTUnwrap(wash.dataProvider?.data as Data?)
+            return stride(from: 0, to: data.count, by: 4).map {
+                SIMD3(CoverColors.linear(data[$0]), CoverColors.linear(data[$0 + 1]), CoverColors.linear(data[$0 + 2]))
+            }
+        }
+        for pair in [(NSColor.white, NSColor.white), (.black, .black), (.white, .black), (.yellow, .blue)] {
+            for color in try pixels(cover(pair.0, pair.1)) {
+                let light = CoverColors.brightness(color)
+                XCTAssertGreaterThanOrEqual(1.05 / (light + 0.05), 4.5, "white text on \(pair)")
+                XCTAssertGreaterThan(light, 0.04, "still visible on a dark panel")
+            }
+        }
+        let row = try pixels(cover(.red, .blue)).prefix(32)
+        XCTAssertGreaterThan(row.first!.x, row.first!.z, "red stays on the left")
+        XCTAssertGreaterThan(row.last!.z, row.last!.x, "blue stays on the right")
+    }
+
     private func read(_ json: String, strict: Bool = false, written: Date = .now) throws -> CustomBadge {
         try BadgeReader.read(Data(json.utf8), source: "fly", name: "deploy", written: written, strict: strict)
     }
