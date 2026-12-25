@@ -1,6 +1,6 @@
 // The demo notch. It copies the app's states with sample data. Nothing here leaves the page.
 (() => {
-  const root = document.getElementById("notch"), say = document.getElementById("say"), term = document.getElementById("term");
+  const root = document.getElementById("notch"), say = document.getElementById("say"), term = document.getElementById("term"), port = document.getElementById("port");
   const calm = matchMedia("(prefers-reduced-motion: reduce)"), roomy = matchMedia("(min-width: 1060px)");
   const svg = (body, box = 20) => `<svg viewBox="0 0 ${box} ${box}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
   const solid = 'fill="currentColor" stroke="none"';
@@ -36,7 +36,8 @@
   let servers = [[3000, "web, node"], [5432, "Container"], [8081, "shop, node"]];
   let timer = { length: 1500, left: 1090, running: true }, minutes = 25;
   let song = 0, at = 84, playing = true, battery = 82, meeting = now + 8 * minute;
-  let mode = null, pinned = false, sure = null, closing, running, returnTo = null, openedAt = 0, dragging = false;
+  let scene = 0;
+  let mode = null, pinned = false, sure = null, closing, running, returnTo = null, dragging = false;
 
   root.innerHTML = `<div class="tips" aria-hidden="true">${badges.map((b) => `<i class="${b}"></i>`).join("")}</div>
     <div class="song" aria-hidden="true"></div>
@@ -88,10 +89,10 @@
   function draw(hint) {
     const kind = mode?.alert ? "alert" : mode;
     shut.setAttribute("aria-expanded", !!mode); shut.tabIndex = mode ? -1 : 0;
-    const wing = waiting() ? ["agents", waiting()] : away() <= 10 ? ["meeting", away() ? away() + "m" : "Now"] : null;
+    const wing = innerWidth < 800 ? null : waiting() ? ["agents", waiting()] : away() <= 10 ? ["meeting", away() ? away() + "m" : "Now"] : null;
     shut.classList.toggle("wide", !!wing);
     $(".wing").innerHTML = wing ? `<i class="${wing[0]}">${icon[wing[0]]}</i><span aria-hidden="true">${wing[1]}</span>` : "";
-    const hangs = playing && !mode && (scrollY < 200);
+    const hangs = playing && !mode && (scene === 0 || scene === 4);
     hang.innerHTML = `${art(24, 7)}<span>${songs[song][0]}</span><div class="bars">${"<i></i>".repeat(4)}</div>`;
     hang.classList.toggle("up", !hangs); tips.classList.toggle("low", hangs);
     const on = { meeting: away() <= 10, agents: agents.some((a) => a[1] !== "done"), jobs: jobs.some((j) => j.running), timer: timer?.running, music: playing, battery: battery <= 20 };
@@ -114,7 +115,6 @@
 
   function show(next, options = {}) {
     clearTimeout(closing);
-    if (next && !mode) openedAt = scrollY;
     if (next !== mode) sure = null;
     const inside = panel.contains(document.activeElement);
     mode = next; pinned = !!options.pinned;
@@ -122,13 +122,10 @@
     if (!next) { if (inside) (returnTo ?? shut).focus({ preventScroll: true }); returnTo = null; }
     else if (options.focus) panel.querySelector(next === "home" ? ".small button" : "button")?.focus({ preventScroll: true });
   }
-  // At the top of a wide page there is room for the badges, so they stay out. Elsewhere it closes.
-  const rest = () => roomy.matches && scrollY < 140 ? "home" : null;
-  const settle = () => show(rest(), { pinned: true });
+  const settle = () => { scenes[scene].rest(); };
   function alertFor(badge, title, sub, button) {
     show({ alert: badge, title, sub, button }, { pinned: true });
     say.textContent = `${names[badge]}: ${title}. ${sub}`;
-    closing = setTimeout(settle, 6000);
   }
 
   const acts = {
@@ -151,7 +148,7 @@
     if (!act) return;
     const [verb, what] = act.split(":");
     if (verb === "show") return show(what, { pinned, focus: true });
-    if (verb === "stop") { const port = +what; if (sure === port) { servers = servers.filter((s) => s[0] !== port); sure = null; } else sure = port; return draw(); }
+    if (verb === "stop") { const port = +what; if (sure === port) { servers = servers.filter((s) => s[0] !== port); sure = null; if (port === 3000) freed(); } else sure = port; return draw(); }
     acts[verb]?.();
   });
   root.addEventListener("input", (event) => { dragging = true; at = +event.target.value; tick(); squiggle(); });
@@ -163,8 +160,7 @@
   for (const part of [shut, hang]) part.addEventListener("pointerleave", () => clearTimeout(opening));
   panel.addEventListener("pointerenter", () => { clearTimeout(closing); pinned = false; });
   panel.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && mode && !dragging) closing = setTimeout(settle, mode.alert ? 2000 : 450); });
-  document.addEventListener("pointerdown", (e) => { if (mode && !root.contains(e.target) && !e.target.closest("[data-show], [data-alert], [data-run]") && mode !== rest()) settle(); });
-  addEventListener("scroll", () => { if (mode && Math.abs(scrollY - openedAt) > 140) show(null); else if (!mode && scrollY < 20 && rest()) settle(); else if (!mode && hang.classList.contains("up") === (scrollY < 200 && playing)) draw(); }, { passive: true });
+  document.addEventListener("pointerdown", (e) => { if (mode && !root.contains(e.target) && !e.target.closest("[data-run]")) settle(); });
   addEventListener("resize", () => draw());
   addEventListener("keydown", (e) => {
     if (e.ctrlKey && e.altKey && e.code === "KeyN") { e.preventDefault(); if (mode) return show(null); returnTo = document.activeElement === document.body ? null : document.activeElement; return show("home", { pinned: true, focus: true }); }
@@ -174,29 +170,76 @@
     if (pick) show(pick, { pinned: true, focus: true });
   });
 
-  // The page's own buttons.
-  document.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-show], [data-alert], [data-run]");
-    if (!button) return;
-    const { show: which, alert: what, run } = button.dataset;
-    if (which) { show(which, { pinned: true }); say.textContent = `${names[which]} is open in the notch at the top of the page.`; }
-    if (what === "agents") alertFor("agents", "Needs you", "shop: Claude needs your permission to use Bash", pill("Go to terminal", "go"));
-    if (what === "meeting") { meeting = Date.now() + 2 * minute; alertFor("meeting", "In 2 min", "Design review", pill("Join", "join")); }
-    if (what === "battery") { battery = 20; alertFor("battery", "20% left", "Time to plug in"); }
-    if (run !== undefined) start(+run);
-  });
-  function start(code) {
-    if (running) return;
-    const job = { name: "npm test", where: "web", running: true, started: Date.now(), code, took: 2 };
-    running = true; jobs = [job, ...jobs.filter((j) => j.name !== job.name)];
-    term.innerHTML = `<span class="dim">~/web $</span> notch npm test\nrunning 48 tests…`;
-    settle();
-    setTimeout(() => {
-      running = false; job.running = false;
-      term.innerHTML += code ? `\n47 passed, 1 failed\n<span class="dim">~/web $</span> ` : `\n48 passed\n<span class="dim">~/web $</span> `;
-      alertFor("jobs", code ? "Failed" : "Passed", "npm test in web, 2s", pill("Go to terminal", "go"));
-    }, 2000);
+  // One working day. Each scene sets up its sample data, then says what the notch does.
+  const line = (text, kind = "") => `<span class="${kind}">${text}</span>`;
+  let later = [];
+  const after = (ms, run) => later.push(setTimeout(run, calm.matches ? 0 : ms));
+  const ask = (on) => { agents[0] = on ? ["shop", "waiting", "Claude needs your permission to use Bash"] : ["shop", "working", "Working"]; };
+  function test(code) {
+    const job = { name: "npm test", where: "web", running: true, started: Date.now(), code, took: 38 };
+    jobs = [job, { name: "cargo build", where: "engine", running: true, started: Date.now() - 80e3 }];
+    term.innerHTML = `${line("$")} notch npm test\n${line("running 48 tests")}`;
+    show(null);
+    after(1500, () => {
+      job.running = false;
+      term.innerHTML += code ? `\n${line("✗ a settled payment is reversed once", "bad")}\n47 passed, 1 failed in 38s\n${line("$")} ` : `\n${line("✓ all 48 passed in 38s", "good")}\n${line("$")} `;
+      jobDone(job);
+    });
   }
+  const jobDone = (job) => alertFor("jobs", job.code ? "Failed" : "Passed", "npm test in web, 38s", pill("Go to terminal", "go"));
+  const freed = () => { document.getElementById("port").innerHTML = `${line("$")} npm run dev\n${line("ready on http://localhost:3000", "good")}`; };
+  const alerts = {
+    meeting: () => alertFor("meeting", "In 10 min", "Design review", pill("Join", "join")),
+    agents: () => alertFor("agents", "Needs you", "shop: Claude needs your permission to use Bash", pill("Go to terminal", "go")),
+    battery: () => alertFor("battery", "20% left", "Time to plug in"),
+  };
+  const quiet = () => show(null);
+  const scenes = [
+    { set: () => { ask(true); meeting = Date.now() + 8 * minute; }, rest: () => roomy.matches ? show("home", { pinned: true }) : quiet() },
+    { set: () => { meeting = Date.now() + 10 * minute - 1000; }, rest: alerts.meeting },
+    { set: () => test(1), rest: () => { const job = jobs.find((j) => j.name === "npm test"); if (job && !job.running) jobDone(job); else quiet(); }, slow: true },
+    { set: () => ask(true), rest: alerts.agents },
+    { set: () => { playing = true; timer ??= { length: 1500, left: 1090, running: true }; }, rest: quiet },
+    { set: () => { servers = [[3000, "old-shop, node"], [5432, "Container"], [8081, "shop, node"]]; port.innerHTML = `${line("$")} npm run dev\n${line("Error: listen EADDRINUSE", "bad")}\naddress already in use :::3000`; }, rest: () => { show("servers", { pinned: true }); say.textContent = "Servers is open in the notch."; } },
+    { set: () => { battery = 20; }, rest: alerts.battery },
+    { set: () => {}, rest: quiet }, // Past the day: the guide.
+  ];
+  const day = document.querySelector(".day"), parts = [...day.querySelectorAll(".scene")], face2 = document.getElementById("clock"), hours = day.querySelector(".hours"), bar = document.querySelector(".bar");
+  document.getElementById("day").textContent = new Date().toLocaleDateString([], { weekday: "short" });
+  hours.innerHTML = parts.map((p, i) => `<a href="#top" data-hour="${i}" aria-label="${p.dataset.time}, ${p.querySelector("h1, h2").textContent}">${p.dataset.time}</a>`).join("");
+  const step = () => (day.offsetHeight - innerHeight) / (parts.length - .4);
+  hours.addEventListener("click", (e) => { const i = e.target.closest("[data-hour]")?.dataset.hour; if (i) { e.preventDefault(); scrollTo({ top: i * step() + (+i ? step() * .4 : 0) }); } });
+
+  let spinning, shown = 581;
+  const past = (time) => { const [h, m] = time.split(":").map(Number); return (h < 9 ? h + 12 : h) * 60 + m; };
+  function turnTo(goal) { // The menu bar clock runs forward to the next time.
+    cancelAnimationFrame(spinning);
+    const from = shown, start = performance.now();
+    const go = (t) => { const k = calm.matches ? 1 : Math.min(1, Math.max(0, (t - start) / 700)); shown = Math.round(from + (goal - from) * (1 - (1 - k) ** 3)); face2.textContent = `${((Math.floor(shown / 60) + 11) % 12) + 1}:${String(shown % 60).padStart(2, "0")}`; if (k < 1) spinning = requestAnimationFrame(go); };
+    go(start);
+  }
+  function enter(i) {
+    scene = i; later.forEach(clearTimeout); later = []; clearTimeout(closing); sure = null;
+    parts.forEach((p, n) => p.classList.toggle("now", n === Math.min(i, parts.length - 1)));
+    hours.classList.toggle("off", i >= parts.length);
+    hours.querySelectorAll("a").forEach((a, n) => n === i ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"));
+    document.body.style.setProperty("--wall", `var(--w${i})`);
+    document.body.style.setProperty("--on", i >= 6 ? "#f5f5f7" : "");
+    battery = i >= 6 ? 20 : 82; ask(false); meeting = Date.now() + 95 * minute;
+    if (i < parts.length) turnTo(past(parts[i].dataset.time));
+    scenes[i].set();
+    if (scenes[i].slow) return;
+    if (i && i < 7) { show(null); after(420, settle); } else settle();
+  }
+  function where() {
+    const end = day.offsetTop + day.offsetHeight;
+    bar.classList.toggle("solid", scrollY > end - 40);
+    bar.style.color = scrollY > end - 40 ? "var(--text)" : "";
+    if (scrollY > end - innerHeight * .75) return parts.length;
+    return Math.max(0, Math.min(parts.length - 1, Math.floor(scrollY / step())));
+  }
+  addEventListener("scroll", () => { const i = where(); if (i !== scene) enter(i); }, { passive: true });
+  document.addEventListener("click", (e) => { const again = e.target.closest("[data-run]"); if (!again) return; later.forEach(clearTimeout); const fixed = again.dataset.run === "0"; test(fixed ? 0 : 1); again.dataset.run = fixed ? "1" : "0"; again.textContent = fixed ? "Break it again" : "Run it again, fixed"; });
 
   // Moving parts.
   function edge() { const path = $(".edge path"), part = timer ? (timer.left / timer.length) * 100 : 0; path.style.strokeDasharray = `${part} 200`; path.style.opacity = !part ? 0 : timer.running ? 1 : .5; }
@@ -219,6 +262,5 @@
   }
   (function frame(time) { if (mode && playing && !calm.matches) squiggle(time); requestAnimationFrame(frame); })(0);
 
-  // Wide screens start with it open, so the first thing you see is the badges.
-  if (rest()) settle(); else draw();
+  enter(where());
 })();
