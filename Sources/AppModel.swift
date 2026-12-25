@@ -70,6 +70,8 @@ final class AppModel {
     /// Whether the player that's showing can be controlled.
     var musicAccess = Player.Access.allowed
     var art: NSImage?
+    /// The cover's colours. The last song's stay until the next cover is in, so the badge fades straight from one to the other.
+    var wash: CGImage?
     var power: Power?
     var showSong = UserDefaults.standard.object(forKey: "showSong") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showSong, forKey: "showSong") }
@@ -523,10 +525,11 @@ final class AppModel {
         guard song != artSong else { return }
         artSong = song
         art = nil
-        guard let track else { return }
+        guard let track else { wash = nil; return }
         Task {
             let found = await Artwork.find(for: track)
-            if artSong == song { art = found }
+            let colors = await Task.detached { found.flatMap(CoverColors.wash) }.value
+            if artSong == song { art = found; wash = colors }
         }
     }
 

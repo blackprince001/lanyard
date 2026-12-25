@@ -31,11 +31,13 @@ enum Snapshots {
         model.timer = FocusTimer(length: 1500, ends: .now.addingTimeInterval(1090))
 
         model.track = Track(title: "Never Gonna Give You Up", artist: "Rick Astley", album: "Whenever You Need Somebody", player: .spotify, playing: true)
-
+        // Setting a song looks up its cover. This one has none, so let that finish before putting in the sample.
+        RunLoop.main.run(until: .now + 0.3)
         model.art = NSImage(size: NSSize(width: 300, height: 300), flipped: false) { rect in
             NSGradient(colors: [.systemYellow, .systemOrange, .systemIndigo])!.draw(in: rect, angle: 60)
             return true
         }
+        model.wash = CoverColors.wash(model.art!)
         model.power = Power(percent: 82, pluggedIn: false, charging: false, minutes: 312)
         model.playhead = Playhead(position: 84, duration: 213, playing: true, at: .now)
         save(model, "1-closed", folder)
@@ -61,7 +63,7 @@ enum Snapshots {
         model.mode = .alert
         model.alert = Alert(badge: .jobs, title: "Failed", subtitle: "pnpm test in shop, 38s", action: .jump(terminal))
         save(model, "4-alert", folder)
-        model.timer = nil; model.track = nil; model.playhead = nil; model.agents = []; model.jobs = []; model.agentsConnected = []; model.commandInstalled = false
+        model.timer = nil; model.track = nil; model.art = nil; model.wash = nil; model.playhead = nil; model.agents = []; model.jobs = []; model.agentsConnected = []; model.commandInstalled = false
         model.hasNotch = false
         model.mode = .closed; save(model, "5-empty-closed", folder)
         for badge in [Badge.agents, .jobs, .timer, .music] { model.mode = .detail(badge); save(model, "5-empty-\(badge)", folder) }
