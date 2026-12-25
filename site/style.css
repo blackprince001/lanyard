@@ -16,13 +16,14 @@
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 90px; }
+@font-face { font-family: "Geist Mono"; src: url(geist-mono.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 body { margin: 0; font: 500 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; letter-spacing: -.012em; -webkit-font-smoothing: antialiased; }
 h1, h2, h3, p, dl, dd, pre { margin: 0; }
 h1, h2 { font-weight: 500; letter-spacing: -.04em; text-wrap: balance; }
 a { color: inherit; text-underline-offset: 3px; }
 button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 :focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
-code, kbd { font: 500 .88em ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0; }
+code, kbd { font: 500 .88em "Geist Mono", ui-monospace, Menlo, monospace; letter-spacing: 0; }
 kbd { white-space: nowrap; }
 .wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -58,7 +59,7 @@ body { --wall: var(--w0); background: var(--wall); color: var(--on); transition:
 .win.dark { background: #1a1a1e; color: #f1f1f4; }
 .win .title { position: relative; text-align: center; font-size: 13px; padding: 10px 70px; opacity: .72; }
 .win .title::before { content: ""; position: absolute; left: 16px; top: 50%; width: 11px; height: 11px; margin-top: -5.5px; border-radius: 50%; background: currentColor; opacity: .35; box-shadow: 18px 0 currentColor, 36px 0 currentColor; }
-.win pre { padding: 14px 24px 30px; min-height: 296px; font: 500 clamp(12px, 1.12vw, 15px)/1.65 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.win pre { padding: 14px 24px 30px; min-height: 296px; font: 500 clamp(12px, 1.12vw, 15px)/1.65 "Geist Mono", ui-monospace, Menlo, monospace; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .win pre i { font-style: normal; color: var(--kw); } .win pre b { font-weight: 500; color: var(--str); }
 .win.dark pre span:not(.caret) { color: #9b9ba6; } .win.dark u { text-decoration: none; color: #b79cff; }
 .win.dark pre { min-height: 210px; }
