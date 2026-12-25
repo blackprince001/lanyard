@@ -14,6 +14,14 @@ Other programs can hang badges too. See [Badges from other apps](#badges-from-ot
 
 It follows the system's light or dark setting. It hides while an app is full screen and in Mission Control. On a screen without a notch, Lanyard sits under a small black pill at the top.
 
+## Install
+
+You need macOS 14 or later, on Apple silicon or Intel.
+
+1. Download the DMG from the [latest release](https://github.com/blackprince001/lanyard/releases/latest).
+2. Open it and drag Lanyard to Applications.
+3. Open Lanyard. macOS asks once whether to open an app from the internet; click **Open**. Coloured tips appear under the notch.
+
 ## Build
 
 You need macOS 14 or later and the Xcode command line tools. Connecting Claude Code or Codex needs macOS 15.
