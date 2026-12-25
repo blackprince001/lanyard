@@ -8,9 +8,20 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2b233">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141416">
+<link rel="canonical" href="https://pkab.work/lanyard/">
+<meta property="og:url" content="https://pkab.work/lanyard/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Lanyard, your Mac's notch for people who build software">
 <meta property="og:description" content="Seven badges that hang from your Mac's notch, and stay out of the way until something needs you.">
+<meta property="og:image" content="https://pkab.work/lanyard/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A blue badge hanging from a black notch, beside the words: Lanyard. Your Mac's notch, for people who build software.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="preload" href="dela-gothic-one.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="onest.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="geist-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script>document.documentElement.classList.add("js")</script>
 <script src="app.js" defer></script>
@@ -22,76 +33,126 @@
 <section id="notch" aria-label="Lanyard demo"></section>
 <p class="hidden" id="say" role="status"></p>
 
-<header class="header">
-  <a class="brand" href="./">Lanyard</a>
-  <a href="#use">Guide</a>
+<header class="bar">
+  <nav aria-label="Main"><a class="brand" href="#top"><img src="icon.png" alt="" width="24" height="24"><span>Lanyard</span></a> <a href="#use">Guide</a> <a href="#touches" class="far">Privacy</a> <a href="https://github.com/blackprince001/lanyard" class="far">GitHub</a></nav>
+  <p class="clock only-js" aria-hidden="true"><span id="day">Thu</span> <span id="clock">9:41</span></p>
 </header>
 
 <main id="main">
-  <section class="hero">
-    <h1>Your Mac&rsquo;s notch, for people who build software</h1>
-    <p class="lede">Lanyard hangs seven badges from it. They stay tucked away, and one drops down when something needs you.</p>
-    <p class="note only-js"><span class="wide">The badges up there work, so click one. Scroll down and they tuck away.</span><span class="thin">The notch up there works. Give it a tap or a click.</span></p>
-    <p class="note">Lanyard isn&rsquo;t out yet. It will need macOS 14 or later.</p>
-  </section>
+  <!-- One working day. With scripts on it's a single stage that changes as you scroll. Without, it's a plain list. -->
+  <div class="day" id="top">
+    <div class="stage">
+      <section class="scene hero" data-time="9:41">
+        <div class="say">
+          <h1>Your Mac&rsquo;s notch, for people who build software</h1>
+          <p>Lanyard hangs seven badges from it. They stay tucked away until something needs you.</p>
+          <p class="note"><span class="only-js"><span class="roomy">The badges work, so click one. Then scroll through a day with them.</span><span class="tight">The notch works, so tap it. Then scroll through a day with it.</span></span> It&rsquo;s free and open source, for macOS 14 or later. The download isn&rsquo;t ready yet, but you can <a href="https://github.com/blackprince001/lanyard">build it from GitHub</a>.</p>
+        </div>
+      </section>
 
-  <section class="wrap badges" aria-label="The badges">
-    <article class="badge big jobs">
-      <div class="text">
-        <h2>Jobs</h2>
-        <p>Put <code>notch</code> in front of a slow command and go do something else. The badge drops down when it passes or fails, and one click brings your terminal back.</p>
-        <p>It keeps the command&rsquo;s exit code, so <code>notch make &amp;&amp; ./run</code> still works.</p>
-      </div>
-      <div class="term">
-        <pre id="term" aria-label="Terminal"><span class="dim">~/web $</span> notch npm test</pre>
-        <p class="only-js"><button class="pill" data-run="1">Make it fail</button> <button class="pill" data-run="0">Make it pass</button></p>
-      </div>
-    </article>
+      <section class="scene" data-time="9:50">
+        <div class="say">
+          <h2>Your call is in ten minutes</h2>
+          <p>Next meeting tells you once, then counts down beside the notch. Stay in the code, and click Join when it&rsquo;s time.</p>
+        </div>
+        <div class="win" aria-hidden="true"><p class="title">refund.ts</p>
+<pre><i>export async function</i> refund(order: Order) {
+  <i>if</i> (order.refundedAt) <i>return</i> order
 
-    <article class="badge agents">
-      <h2>Agents</h2>
-      <p>See which Claude Code, Codex and OpenCode sessions are working, which are finished, and which are waiting for you. A waiting one drops down with what it&rsquo;s asking.</p>
-      <p class="only-js"><button class="pill" data-alert="agents">Let one ask</button></p>
-    </article>
+  <i>const</i> payment = <i>await</i> payments.find(order.paymentId)
+  <i>if</i> (payment.settled) {
+    <i>await</i> payments.reverse(payment, {
+      reason: <b>"requested"</b>,
+      <span class="caret"></span>
+    })
+  }
+}</pre></div>
+      </section>
 
-    <article class="badge music">
-      <h2>Music</h2>
-      <p>What&rsquo;s on in Spotify or Apple Music, with play, pause, skip and a squiggly slider you can drag. The song hangs under the notch while it plays.</p>
-      <p class="only-js"><button class="pill" data-show="music">Show the player</button></p>
-    </article>
+      <section class="scene" data-time="10:40">
+        <div class="say">
+          <h2>Start the tests and walk away</h2>
+          <p>Put <code>notch</code> in front of a slow command. When it passes or fails, Jobs drops down, and one click brings your terminal back.</p>
+          <p class="only-js again"><button class="pill" type="button" data-run="0">Run it again, fixed</button></p>
+        </div>
+        <div class="win dark"><p class="title" aria-hidden="true">web</p>
+<pre id="term" aria-label="Terminal"><span>$</span> notch npm test
+<span>running 48 tests</span></pre></div>
+      </section>
 
-    <article class="badge meeting">
-      <h2>Next meeting</h2>
-      <p>Counts down the last ten minutes, with a Join button for the call.</p>
-      <p class="only-js"><button class="pill" data-alert="meeting">Bring it closer</button></p>
-    </article>
+      <section class="scene" data-time="11:15">
+        <div class="say">
+          <h2>Claude has been waiting for you</h2>
+          <p>Agents shows which Claude Code, Codex and OpenCode sessions are working, which are finished, and which one stopped to ask you something.</p>
+        </div>
+        <div class="win dark" aria-hidden="true"><p class="title">shop</p>
+<pre><span>&gt;</span> add a refunds table and migrate it
 
-    <article class="badge timer">
-      <h2>Timer</h2>
-      <p>A red line around the notch gets shorter as your time runs out.</p>
-      <p class="only-js"><button class="pill" data-show="timer">Open the timer</button></p>
-    </article>
+I&rsquo;ve written the migration. To apply it I
+need to run:
 
-    <article class="badge servers">
-      <h2>Servers</h2>
-      <p>What&rsquo;s running on which port, with buttons to open it or stop it.</p>
-      <p class="only-js"><button class="pill" data-show="servers">See the ports</button></p>
-    </article>
+  npx prisma migrate dev
 
-    <article class="badge battery">
-      <h2>Battery</h2>
-      <p>What&rsquo;s left and for how long. It speaks up at 20 and 10 percent.</p>
-      <p class="only-js"><button class="pill" data-alert="battery">Drain it to 20%</button></p>
-    </article>
-  </section>
+Do you want to proceed?
+<u>&gt; 1. Yes</u>
+  2. No, tell Claude what to change</pre></div>
+      </section>
 
+      <section class="scene" data-time="2:00">
+        <div class="say">
+          <h2>Nothing needs you now</h2>
+          <p>So nothing drops down. The red line is your timer running out, and the song hangs there while it plays. Open the notch if you want the rest.</p>
+        </div>
+        <div class="win" aria-hidden="true"><p class="title">refund.test.ts</p>
+<pre>test(<b>"a settled payment is reversed once"</b>, <i>async</i> () =&gt; {
+  <i>const</i> order = <i>await</i> paidOrder()
+
+  <i>await</i> refund(order)
+  <i>await</i> refund(order)
+
+  expect(reversals(order)).toHaveLength(1)
+})
+
+test(<b>"an open payment is left alone"</b>, <span class="caret"></span></pre></div>
+      </section>
+
+      <section class="scene" data-time="4:30">
+        <div class="say">
+          <h2>Something is already on port 3000</h2>
+          <p>Servers shows what&rsquo;s running on which port, so you can stop the old one. <span class="only-js">Try it: stop <code>:3000</code> up there.</span></p>
+        </div>
+        <div class="win dark"><p class="title" aria-hidden="true">web</p>
+<pre id="port" aria-label="Terminal" aria-live="polite"><span>$</span> npm run dev
+Error: listen EADDRINUSE
+address already in use :::3000</pre></div>
+      </section>
+
+      <section class="scene" data-time="5:45">
+        <div class="say">
+          <h2>Find your charger</h2>
+          <p>Battery speaks up at 20 percent, and again at 10. Push your work and go home.</p>
+        </div>
+        <div class="win dark" aria-hidden="true"><p class="title">web</p>
+<pre><span>$</span> git push
+To github.com:you/web.git
+   4c1e9ab..b72f0d3  refunds -&gt; refunds
+<span>$</span> <span class="caret"></span></pre></div>
+      </section>
+
+      <nav class="hours only-js" aria-label="Times of day"></nav>
+    </div>
+  </div>
+
+  <div class="sheet">
   <section class="wrap use" id="use">
     <h2>How to use it</h2>
+    <ul class="keys">
+      <li><span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>N</kbd></span> Open the badges, or rest the pointer on the notch</li>
+      <li><span class="seven"><kbd class="meeting">1</kbd><kbd class="agents">2</kbd><kbd class="jobs">3</kbd><kbd class="timer">4</kbd><kbd class="servers">5</kbd><kbd class="music">6</kbd><kbd class="battery">7</kbd></span> Pick one</li>
+      <li><span><kbd>esc</kbd></span> Go back, then close</li>
+    </ul>
+    <p class="only-js keynote">These work on this page too.</p>
     <div class="cols">
-      <div>
-        <h3>Open it</h3>
-        <p>Rest the pointer on the notch, or press <kbd>⌃⌥N</kbd>. Then <kbd>1</kbd> to <kbd>7</kbd> picks a badge and <kbd>Esc</kbd> goes back.</p>
-      </div>
       <div>
         <h3>Read the tips</h3>
         <p>Small coloured tips show under the notch, one for each badge. A tip hangs lower while its badge has something going on.</p>
@@ -103,6 +164,10 @@
       <div>
         <h3>Set up the command</h3>
         <p>Open Jobs and click <b>Install the notch command</b>. Then put <code>notch</code> before any program you run.</p>
+      </div>
+      <div>
+        <h3>Play music</h3>
+        <p>Start a song in Spotify or Apple Music and it hangs under the notch. Open it to skip, or drag the squiggly line. Music in a browser isn&rsquo;t picked up.</p>
       </div>
       <div>
         <h3>Change the settings</h3>
@@ -125,10 +190,11 @@
       <div><dt>The internet</dt><dd>For Spotify covers, it sends the song&rsquo;s id to Spotify and downloads the picture. It makes no other requests, and there&rsquo;s no account.</dd></div>
     </dl>
   </section>
+<div class="wrap footer">
+  <p class="made">Made with love by <a href="https://github.com/blackprince001"><img src="https://github.com/blackprince001.png?size=48" alt="" width="22" height="22" loading="lazy"> blackprince001</a></p>
+</div>
+  </div>
 </main>
 
-<footer class="wrap footer">
-  <p class="made">Made with love by <a href="https://github.com/blackprince001"><img src="https://github.com/blackprince001.png?size=48" alt="" width="22" height="22" loading="lazy"> blackprince001</a></p>
-</footer>
 </body>
 </html>
