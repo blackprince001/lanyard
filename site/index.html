@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lanyard, your Mac's notch for people who build software</title>
+<meta name="description" content="Seven badges that hang from your Mac's notch: meetings, coding agents, commands, a timer, dev servers, music and battery.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2b233">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141416">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Lanyard, your Mac's notch for people who build software">
+<meta property="og:description" content="Seven badges that hang from your Mac's notch, and stay out of the way until something needs you.">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add("js")</script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<!-- The working notch. app.js fills it, and it is left out when scripts are off. -->
+<section id="notch" aria-label="Lanyard demo"></section>
+<p class="hidden" id="say" role="status"></p>
+
+<header class="header">
+  <a class="brand" href="./">Lanyard</a>
+  <a href="#use">Guide</a>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <h1>Your Mac&rsquo;s notch, for people who build software</h1>
+    <p class="lede">Lanyard hangs seven badges from it. They stay tucked away, and one drops down when something needs you.</p>
+    <p class="note only-js"><span class="wide">The badges up there work, so click one. Scroll down and they tuck away.</span><span class="thin">The notch up there works. Give it a tap or a click.</span></p>
+    <p class="note">Lanyard isn&rsquo;t out yet. It will need macOS 14 or later.</p>
+  </section>
+
+  <section class="wrap badges" aria-label="The badges">
+    <article class="badge big jobs">
+      <div class="text">
+        <h2>Jobs</h2>
+        <p>Put <code>notch</code> in front of a slow command and go do something else. The badge drops down when it passes or fails, and one click brings your terminal back.</p>
+        <p>It keeps the command&rsquo;s exit code, so <code>notch make &amp;&amp; ./run</code> still works.</p>
+      </div>
+      <div class="term">
+        <pre id="term" aria-label="Terminal"><span class="dim">~/web $</span> notch npm test</pre>
+        <p class="only-js"><button class="pill" data-run="1">Make it fail</button> <button class="pill" data-run="0">Make it pass</button></p>
+      </div>
+    </article>
+
+    <article class="badge agents">
+      <h2>Agents</h2>
+      <p>See which Claude Code, Codex and OpenCode sessions are working, which are finished, and which are waiting for you. A waiting one drops down with what it&rsquo;s asking.</p>
+      <p class="only-js"><button class="pill" data-alert="agents">Let one ask</button></p>
+    </article>
+
+    <article class="badge music">
+      <h2>Music</h2>
+      <p>What&rsquo;s on in Spotify or Apple Music, with play, pause, skip and a squiggly slider you can drag. The song hangs under the notch while it plays.</p>
+      <p class="only-js"><button class="pill" data-show="music">Show the player</button></p>
+    </article>
+
+    <article class="badge meeting">
+      <h2>Next meeting</h2>
+      <p>Counts down the last ten minutes, with a Join button for the call.</p>
+      <p class="only-js"><button class="pill" data-alert="meeting">Bring it closer</button></p>
+    </article>
+
+    <article class="badge timer">
+      <h2>Timer</h2>
+      <p>A red line around the notch gets shorter as your time runs out.</p>
+      <p class="only-js"><button class="pill" data-show="timer">Open the timer</button></p>
+    </article>
+
+    <article class="badge servers">
+      <h2>Servers</h2>
+      <p>What&rsquo;s running on which port, with buttons to open it or stop it.</p>
+      <p class="only-js"><button class="pill" data-show="servers">See the ports</button></p>
+    </article>
+
+    <article class="badge battery">
+      <h2>Battery</h2>
+      <p>What&rsquo;s left and for how long. It speaks up at 20 and 10 percent.</p>
+      <p class="only-js"><button class="pill" data-alert="battery">Drain it to 20%</button></p>
+    </article>
+  </section>
+
+  <section class="wrap use" id="use">
+    <h2>How to use it</h2>
+    <div class="cols">
+      <div>
+        <h3>Open it</h3>
+        <p>Rest the pointer on the notch, or press <kbd>⌃⌥N</kbd>. Then <kbd>1</kbd> to <kbd>7</kbd> picks a badge and <kbd>Esc</kbd> goes back.</p>
+      </div>
+      <div>
+        <h3>Read the tips</h3>
+        <p>Small coloured tips show under the notch, one for each badge. A tip hangs lower while its badge has something going on.</p>
+      </div>
+      <div>
+        <h3>Connect your agents</h3>
+        <p>Open Agents and pick Claude Code, Codex or OpenCode. Sessions that are already open may need a restart, and Codex asks you to trust the new hooks. Any other agent can report itself with <code>notch agent</code>. Claude Code and Codex need macOS 15.</p>
+      </div>
+      <div>
+        <h3>Set up the command</h3>
+        <p>Open Jobs and click <b>Install the notch command</b>. Then put <code>notch</code> before any program you run.</p>
+      </div>
+      <div>
+        <h3>Change the settings</h3>
+        <p>Right-click the panel, or use its ••• button. You can hide the tips and the song there, or open Lanyard at login.</p>
+      </div>
+      <div>
+        <h3>No notch?</h3>
+        <p>On other screens, Lanyard sits under a small black pill at the top.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap use" id="touches">
+    <h2>What it touches on your Mac</h2>
+    <dl>
+      <div><dt>Agents</dt><dd>Connecting adds hooks to <code>~/.claude/settings.json</code> or <code>~/.codex/hooks.json</code> and keeps a backup beside it. OpenCode gets a small plugin file instead. Disconnecting takes them out.</dd></div>
+      <div><dt>Your commands</dt><dd>It saves the program and the word after it, never the rest of the line, since that can hold passwords.</dd></div>
+      <div><dt>Calendar</dt><dd>Read on your Mac, and only after you connect it.</dd></div>
+      <div><dt>Music</dt><dd>macOS asks you once for each app before Lanyard can control it.</dd></div>
+      <div><dt>The internet</dt><dd>For Spotify covers, it sends the song&rsquo;s id to Spotify and downloads the picture. It makes no other requests, and there&rsquo;s no account.</dd></div>
+    </dl>
+  </section>
+</main>
+
+<footer class="wrap footer">
+  <p class="made">Made with love by <a href="https://github.com/blackprince001"><img src="https://github.com/blackprince001.png?size=48" alt="" width="22" height="22" loading="lazy"> blackprince001</a></p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,5 @@
+.build/
+.swiftpm/
+Lanyard.app/
+.DS_Store
+*.dmg

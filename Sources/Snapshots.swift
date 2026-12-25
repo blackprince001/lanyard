@@ -1,0 +1,115 @@
+#if DEBUG
+import AppKit
+import SwiftUI
+
+/// Draws every state with sample data, to check the design: swift run Lanyard --snapshots FOLDER
+@MainActor
+enum Snapshots {
+    static func write(to folder: String) {
+        _ = NSApplication.shared
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let terminal = Terminal()
+        let model = AppModel()
+        model.notch = CGSize(width: 185, height: 32)
+        model.calendarAllowed = true
+        model.agentsHere = [.claude, .codex, .opencode]; model.agentsConnected = [.claude, .codex]
+        model.commandInstalled = true
+        model.agents = [
+            AgentSession(id: "a", project: "shop", state: .waiting, message: "Claude needs your permission to use Bash", pid: 1, terminal: terminal, updated: .now, agent: "Claude Code"),
+            AgentSession(id: "b", project: "web", state: .working, pid: 1, terminal: terminal, updated: .now, agent: "Codex"),
+            AgentSession(id: "c", project: "model", state: .done, pid: 1, terminal: terminal, updated: .now, agent: "OpenCode")]
+        model.jobs = [
+            Job(id: "a", name: "cargo build", project: "engine", pid: 1, terminal: terminal, started: .now.addingTimeInterval(-80)),
+            Job(id: "b", name: "pnpm test", project: "shop", pid: 1, terminal: terminal, started: .now.addingTimeInterval(-300), ended: .now.addingTimeInterval(-262), exitCode: 1)]
+        model.meetings = [
+            Meeting(id: "a", title: "Design review", start: .now.addingTimeInterval(470), end: .now.addingTimeInterval(2270), link: URL(string: "https://meet.google.com/x")),
+            Meeting(id: "b", title: "Team catch-up", start: .now.addingTimeInterval(9000), end: .now.addingTimeInterval(10800))]
+        model.servers = [
+            LocalServer(pid: 1, port: 3000, command: "node", project: "shop", born: 0, isContainer: false),
+            LocalServer(pid: 1, port: 5433, command: "container", project: "Container", born: 0, isContainer: true),
+            LocalServer(pid: 1, port: 8081, command: "node", project: "web", born: 0, isContainer: false)]
+        model.timer = FocusTimer(length: 1500, ends: .now.addingTimeInterval(1090))
+
+        model.track = Track(title: "Never Gonna Give You Up", artist: "Rick Astley", album: "Whenever You Need Somebody", player: .spotify, playing: true)
+
+        model.art = NSImage(size: NSSize(width: 300, height: 300), flipped: false) { rect in
+            NSGradient(colors: [.systemYellow, .systemOrange, .systemIndigo])!.draw(in: rect, angle: 60)
+            return true
+        }
+        model.power = Power(percent: 82, pluggedIn: false, charging: false, minutes: 312)
+        model.playhead = Playhead(position: 84, duration: 213, playing: true, at: .now)
+        save(model, "1-closed", folder)
+        let waiting = model.agents, soon = model.meetings
+        model.agents = []; model.meetings = []; save(model, "1-closed-song", folder)
+        model.agents = waiting; model.meetings = soon
+        for badge in Badge.allCases { model.mode = .detail(badge); save(model, "3-\(badge)", folder) }
+        model.musicAccess = .notAsked; model.mode = .detail(.music); save(model, "3-music-ask", folder); model.musicAccess = .allowed
+        model.mode = .overview
+        save(model, "2-overview", folder)
+        let kept = (model.extraLayout, model.sources)
+        for count in [4, 12] {
+            model.customs = Array(samples.prefix(count)).sorted { ($0.state.rank, $0.id) < ($1.state.rank, $1.id) }
+            for layout in ExtraLayout.allCases { model.extraLayout = layout; save(model, "6-\(layout)-\(count)", folder) }
+        }
+        model.requests = ["codex"]; save(model, "6-request", folder); model.requests = []
+        model.mode = .apps; save(model, "6-apps", folder)
+        for id in ["fly/deploy", "weather/now", "github/reviews"] {
+            model.mode = .custom(id); save(model, "6-open-\(id.split(separator: "/")[0])", folder)
+        }
+        model.customs = []
+        model.extraLayout = kept.0; model.sources = kept.1
+        model.mode = .alert
+        model.alert = Alert(badge: .jobs, title: "Failed", subtitle: "pnpm test in shop, 38s", action: .jump(terminal))
+        save(model, "4-alert", folder)
+        model.timer = nil; model.track = nil; model.playhead = nil; model.agents = []; model.jobs = []; model.agentsConnected = []; model.commandInstalled = false
+        model.hasNotch = false
+        model.mode = .closed; save(model, "5-empty-closed", folder)
+        for badge in [Badge.agents, .jobs, .timer, .music] { model.mode = .detail(badge); save(model, "5-empty-\(badge)", folder) }
+    }
+
+    private static let samples: [CustomBadge] = {
+        func badge(_ source: String, _ name: String, _ title: String, _ subtitle: String, _ icon: String, _ tint: CustomBadge.Tint,
+                   _ state: CustomBadge.State = .quiet, _ body: CustomBadge.Body = .text, _ actions: [CustomBadge.Action] = []) -> CustomBadge {
+            CustomBadge(source: source, name: name, title: title, subtitle: subtitle, icon: icon, tint: tint, state: state, body: body,
+                        actions: actions, expires: .now.addingTimeInterval(3600))
+        }
+        let page = CustomBadge.Action.link(label: "Open logs", url: URL(string: "https://fly.io/apps/shop")!)
+        return [
+            badge("codex", "ship", "Ship it?", "shop is ready to deploy", "hand.raised.fill", .purple, .needsYou),
+            badge("fly", "deploy", "Deploying", "Step 3 of 5", "shippingbox.fill", .blue, .active, .progress(0.6), [page]),
+            badge("github", "tests", "2 failing", "main, unit tests", "xmark.octagon.fill", .red, .failed),
+            badge("model", "train", "Training", "Epoch 14 of 40", "chart.xyaxis.line", .green, .active, .progress(0.35)),
+            badge("github", "reviews", "3 reviews", "Waiting on you", "arrow.triangle.pull", .orange, .quiet,
+                  .list([.init(title: "Fix trip invites", subtitle: "shop, 2 hours ago"), .init(title: "Update packages", subtitle: "engine, yesterday")])),
+            badge("weather", "now", "Accra", "Clear", "sun.max.fill", .teal, .quiet, .number("24°", caption: "Clear until evening")),
+            badge("restic", "backup", "Backup", "12 GB to go", "externaldrive.fill", .blue, .active, .progress(0.8)),
+            badge("search", "index", "Indexing", "Papers", "doc.text.magnifyingglass", .purple, .active, .progress(0.2)),
+            badge("edgenotes", "release", "v0.2.1", "Notarised", "checkmark.seal.fill", .green, .done),
+            badge("mail", "support", "4 new", "Support inbox", "tray.fill", .pink),
+            badge("costs", "today", "$12.40", "API spend today", "creditcard.fill", .orange),
+            badge("blender", "render", "Rendering", "Scene 2", "film.fill", .red, .active, .progress(0.5)),
+        ]
+    }()
+
+    private static func save(_ model: AppModel, _ name: String, _ folder: String) { save(RootView(model: model), name, folder) }
+
+    private static func save(_ view: some View, _ name: String, _ folder: String) {
+        let host = NSHostingView(rootView: ZStack { Color(hex: 0xF2B233); view }
+            // Otherwise the picture can catch a panel halfway open.
+            .transaction { $0.disablesAnimations = true }
+            .frame(width: Layout.window.width, height: Layout.window.height))
+        host.frame = NSRect(origin: .zero, size: Layout.window)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        // One view, switched while it's open, the way it happens when the system theme changes.
+        for (theme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            NSApp.appearance = NSAppearance(named: appearance)
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: .now + 0.3)
+            guard let image = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+            host.cacheDisplay(in: host.bounds, to: image)
+            try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(folder)/\(name)-\(theme).png"))
+        }
+    }
+}
+#endif
