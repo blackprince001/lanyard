@@ -44,8 +44,9 @@ html { background: var(--wall); }
 body { --wall: var(--w0); background: var(--wall); color: var(--on); transition: background-color .9s ease, color .5s ease; }
 .bar { position: fixed; inset: 0 0 auto; z-index: 10; display: flex; justify-content: space-between; align-items: center; height: 32px; padding-inline: 20px; font-size: 14px; }
 .bar a { text-decoration: none; padding: 7px 8px; }
-.bar nav { margin-left: -8px; }
-.brand { font-weight: 700; }
+.bar nav { margin-left: -8px; display: flex; align-items: center; }
+.brand { font-weight: 700; display: inline-flex; align-items: center; gap: 5px; }
+.brand img { display: block; margin-left: -3px; }
 .clock { font-variant-numeric: tabular-nums; }
 .bar.solid { background: color-mix(in srgb, var(--page) 88%, #0000); backdrop-filter: blur(16px); }
 
@@ -215,6 +216,7 @@ dd { max-width: 38em; }
   .tips i { width: 13px; } .tips { gap: 3px; }
   .far { display: none; }
   .bar { padding-inline: 16px; }
+  .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .scene { grid-template-columns: 1fr; gap: 28px; padding-inline: 20px; }
   .js .scene { align-content: start; grid-template-rows: auto minmax(0, 1fr); padding-block: 212px 74px; }
   .js .scene:nth-of-type(6) { padding-top: 246px; }
