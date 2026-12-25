@@ -58,6 +58,8 @@ body { --wall: var(--w0); background: var(--wall); color: var(--on); transition:
 .scene h1 { font-size: clamp(34px, 5.9vw, 88px); line-height: 1.02; max-width: 12em; }
 .scene h2 { font-size: clamp(31px, 3.9vw, 58px); line-height: 1.04; }
 .say > p { font-size: clamp(17px, 1.6vw, 21px); line-height: 1.42; max-width: 29em; margin-top: 22px; text-wrap: pretty; }
+.get .pill { background: var(--on); color: var(--wall); min-height: 48px; padding: 0 24px; font-size: 17px; font-weight: 600; text-decoration: none; }
+@media (hover: hover) { .get .pill:hover { opacity: .86; } }
 .say > p.note { font-size: 16px; opacity: .82; max-width: 34em; }
 .win { background: var(--panel); color: var(--text); border-radius: 14px; box-shadow: 0 24px 70px rgb(0 0 0 / .26), 0 2px 8px rgb(0 0 0 / .12); min-width: 0; overflow: hidden; }
 .win.dark { background: #1a1a1e; color: #f1f1f4; }
