@@ -53,8 +53,11 @@ xcrun stapler staple "$DMG"
 spctl --assess --type open --context context:primary-signature -v "$DMG"
 
 if gh release view "v$VERSION" >/dev/null 2>&1; then
-    gh release upload "v$VERSION" "$DMG" --clobber
-    echo "Uploaded $DMG to release v$VERSION"
+    # The website links to releases/latest/download/Lanyard.dmg, so every release needs this copy.
+    cp "$DMG" "$STAGE/Lanyard.dmg"
+    gh release upload "v$VERSION" "$DMG" "$STAGE/Lanyard.dmg" --clobber
+    echo "Uploaded $DMG and Lanyard.dmg to release v$VERSION"
 else
-    echo "$DMG is ready. There's no release v$VERSION on GitHub yet."
+    echo "$DMG is ready. There's no release v$VERSION on GitHub yet. Create it as a draft, then run this again"
+    echo "so the release gets both $DMG and the Lanyard.dmg the website links to."
 fi

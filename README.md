@@ -96,7 +96,7 @@ swift run Lanyard --snapshots /tmp/lanyard   # draws every state in light and da
 VERSION=0.1.0 scripts/release-signed.sh
 ```
 
-This builds for Apple silicon and Intel, signs, has Apple notarise it, and leaves `Lanyard-<version>.dmg` here. If the GitHub release for that version exists, it uploads the DMG there. The one-time setup is at the top of the script.
+This builds for Apple silicon and Intel, signs, has Apple notarise it, and leaves `Lanyard-<version>.dmg` here. If the GitHub release for that version exists, it uploads the DMG there, with a second copy named `Lanyard.dmg` that the website links to. Create the release first, as a draft, so the website never points at a missing file. The one-time setup is at the top of the script.
 
 ## Icon
 
