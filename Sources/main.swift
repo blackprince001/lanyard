@@ -7,6 +7,24 @@ if let at = CommandLine.arguments.firstIndex(of: "--snapshots") {
     MainActor.assumeIsolated { Snapshots.write(to: CommandLine.arguments[at + 1]) }
     exit(0)
 }
+// Tries play, pause and seek for real, then puts the song back where it was.
+if CommandLine.arguments.contains("--check-music") {
+    for player in Player.allCases where player.isRunning {
+        let start = Date.now, before = player.current()
+        print(player.name, before?.track.title ?? "nothing on", before?.track.playing == true ? "playing" : "not playing", "access:", player.access.rawValue)
+        if let before, let playhead = before.playhead {
+            for _ in 0..<2 {
+                let worked = player.send(.toggle)
+                usleep(500_000) // Spotify reports the change a moment late.
+                print("  toggle", worked, player.current()?.track.playing == true ? "playing" : "paused")
+            }
+            print("  seek", player.seek(to: 30), player.current()?.playhead?.position ?? -1)
+            print("  restore", player.seek(to: playhead.position))
+        }
+        print("  took", Date.now.timeIntervalSince(start))
+    }
+    exit(0)
+}
 #endif
 
 @MainActor

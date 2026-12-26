@@ -53,6 +53,7 @@ struct RootView: View {
         case .alert: model.alert?.color ?? .black
         case .overview, .apps: Palette.panel
         case .custom(let id): model.customs.first { $0.id == id }?.tint.color ?? Palette.panel
+        case .detail(.music): MusicFill.base(model.wash)
         case .detail(let badge): badge.color
         }
     }
@@ -74,7 +75,8 @@ struct RootView: View {
                     .transition(still ? .opacity : .offset(y: -Layout.song).combined(with: .opacity))
             }
             shape.fill(fill)
-                .overlay { if model.mode == .detail(.music) { MusicFill(wash: model.wash).clipShape(shape).transition(.opacity) } }
+                // Always there, so it changes size with the panel. Added on opening, it would sit at its final size inside the old one.
+                .overlay { MusicFill(wash: model.wash).clipShape(shape).opacity(model.mode == .detail(.music) ? 1 : 0) }
                 .shadow(color: .black.opacity(open ? 0.28 : 0), radius: 18, y: 8)
                 .offset(x: shift)
             content
@@ -327,7 +329,7 @@ struct OverviewView: View {
     private func subtitle(_ badge: Badge) -> String {
         switch badge {
         case .meeting: model.calendarAllowed ? model.nextMeeting?.title ?? "Nothing booked" : "Connect it"
-        case .agents: model.agents.first?.project ?? (model.agentsConnected.isEmpty ? "Connect yours" : "None open")
+        case .agents: model.agents.first?.name ?? (model.agentsConnected.isEmpty ? "Connect yours" : "None open")
         case .jobs: model.jobs.first?.name ?? "None yet"
         case .timer: model.timer == nil ? "Start one" : model.timer?.paused == nil ? "" : "Paused"
         case .servers: model.servers.isEmpty ? "None running" : model.servers.prefix(2).map { ":\($0.port)" }.joined(separator: " ")
@@ -522,10 +524,25 @@ struct MeetingDetail: View {
 }
 
 extension AgentSession {
+    /// What it's on, or the folder until it has a title.
+    var name: String { title ?? project }
+
+    /// What it's doing now, what it wants, or how it ended.
     var status: String {
-        if state == .waiting, let message { return message }
-        let doing = state == .waiting ? "needs you" : state == .working ? "is working" : "finished"
-        return "\(agent ?? "Agent") \(doing)"
+        switch state {
+        case .waiting: message ?? "Waiting for your answer"
+        case .working: doing ?? "Thinking"
+        case .done: message ?? (started == nil ? "Ready to start" : "Finished")
+        }
+    }
+
+    func details(_ now: Date) -> String {
+        let time = switch state {
+        case .waiting: "waiting \(Format.rough(now.timeIntervalSince(updated)))"
+        case .working: started.map { "working \(Format.rough(now.timeIntervalSince($0)))" }
+        case .done: started == nil ? nil : "finished \(Format.rough(now.timeIntervalSince(updated))) ago"
+        }
+        return [title == nil ? nil : project, agent, time].compactMap { $0 }.joined(separator: ", ")
     }
 }
 
@@ -553,8 +570,13 @@ struct AgentsDetail: View {
                 }
             }
         } else {
-            Rows(items: model.agents) { agent in
-                AgentRow(agent: agent) { model.perform(.jump(agent.terminal)) }
+            VStack(alignment: .leading, spacing: 14) {
+                Rows(items: model.agents, height: 56) { agent in
+                    AgentRow(agent: agent, now: model.now) { model.perform(.jump(agent.terminal)) }
+                }
+                ForEach(model.agentsBehind) { kind in
+                    Button("Show each step from \(kind.name)") { model.connect(kind, true) }.buttonStyle(PillStyle(small: true))
+                }
             }
         }
     }
@@ -563,13 +585,20 @@ struct AgentsDetail: View {
 /// The whole row goes to the terminal, so there's no small button to aim for.
 struct AgentRow: View {
     let agent: AgentSession
+    let now: Date
     let go: () -> Void
     @State private var hovering = false
     var body: some View {
-        Row(icon: agent.state == .waiting ? "hand.raised.fill" : agent.state == .working ? "circle.dotted" : "checkmark",
-            title: agent.project,
-            subtitle: agent.status) {
-            Button("Go", action: go).buttonStyle(PillStyle(small: true)).accessibilityLabel("Go to \(agent.project)")
+        HStack(spacing: 12) {
+            Image(systemName: agent.state == .waiting ? "hand.raised.fill" : agent.state == .working ? "circle.dotted" : "checkmark")
+                .font(.system(size: 17, weight: .bold)).frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(agent.name).display(18).lineLimit(1)
+                Text(agent.status).label(13).lineLimit(1)
+                Text(agent.details(now)).label(11).lineLimit(1).monospacedDigit().opacity(0.85)
+            }
+            Spacer(minLength: 8)
+            Button("Go", action: go).buttonStyle(PillStyle(small: true)).fixedSize().accessibilityLabel("Go to \(agent.name)")
         }
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(hovering ? 0.14 : 0)).padding(.horizontal, -10).padding(.vertical, -5))
         .contentShape(Rectangle())
@@ -740,11 +769,12 @@ struct MusicDetail: View {
 
 struct Rows<Item: Identifiable, Content: View>: View {
     let items: [Item]
+    var height: CGFloat = 40
     @ViewBuilder let row: (Item) -> Content
     var body: some View {
-        let list = VStack(spacing: 12) { ForEach(items) { row($0).frame(height: 40) } }
+        let list = VStack(spacing: 12) { ForEach(items) { row($0).frame(height: height) } }
         // Up to four rows fit as they are. After that it scrolls, with half a row showing to say so.
-        if items.count <= 4 { list } else { ScrollView { list }.scrollIndicators(.never).frame(height: 4 * 52 + 20) }
+        if items.count <= 4 { list } else { ScrollView { list }.scrollIndicators(.never).frame(height: 4 * (height + 12) + height / 2) }
     }
 }
 

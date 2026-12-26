@@ -24,6 +24,12 @@ struct AgentSession: Codable, Identifiable, Equatable {
     var updated: Date
     /// The agent's name, such as Codex.
     var agent: String?
+    /// What the session is about: its own title, or how your first message starts.
+    var title: String?
+    /// The step it's on, such as "Editing Views.swift".
+    var doing: String?
+    /// When you last gave it something to do.
+    var started: Date?
 }
 
 struct Job: Codable, Identifiable, Equatable {
@@ -73,6 +79,13 @@ enum Format {
         if s < 60 { return "\(s)s" }
         if s < 3600 { return "\(s / 60)m \(s % 60)s" }
         return "\(s / 3600)h \(s / 60 % 60)m"
+    }
+
+    /// For times that don't need the seconds.
+    static func rough(_ seconds: TimeInterval) -> String {
+        let minutes = Int(max(0, seconds)) / 60
+        if minutes < 1 { return "under a minute" }
+        return minutes < 60 ? "\(minutes)m" : minutes < 1440 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes / 1440)d"
     }
 
     static func minutes(until date: Date, now: Date = .now) -> Int {

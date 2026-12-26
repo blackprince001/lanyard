@@ -25,32 +25,54 @@ enum Player: String, CaseIterable {
 
     enum Command: String { case back = "previous track", toggle = "playpause", next = "next track" }
 
-    enum Access { case allowed, notAsked, refused }
+    enum Access: String { case allowed, notAsked, refused }
 
-    /// Whether macOS lets us control this app. With `asking`, it shows its prompt if you haven't answered yet,
-    /// and waits, so call that off the main thread.
-    func access(asking: Bool) -> Access {
-        let target = NSAppleEventDescriptor(bundleIdentifier: rawValue)
-        switch Int(AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, asking)) {
-        case Int(noErr): return .allowed
-        case errAEEventNotPermitted: return .refused
-        default: return .notAsked
-        }
+    /// What macOS said the last time we controlled this app. There's a system call that checks without trying,
+    /// but Spotify can leave it waiting forever, so this remembers instead.
+    private(set) var access: Access {
+        get { UserDefaults.standard.string(forKey: "access-\(rawValue)").flatMap(Access.init) ?? .notAsked }
+        nonmutating set { UserDefaults.standard.set(newValue.rawValue, forKey: "access-\(rawValue)") }
     }
 
-    var mayAsk: Bool { access(asking: false) == .allowed }
+    /// Runs AppleScript inside the app and returns what it printed, or nil if macOS or the app said no.
+    /// The first time, macOS shows its prompt and this waits for your answer, so call it off the main thread.
+    func run(_ script: String) -> String? {
+        guard isRunning, let result = Processes.output("/usr/bin/osascript", ["-e", wrapped(script)]), result.status == 0 else { return nil }
+        let text = String(decoding: result.data, as: UTF8.self), error = Self.error(in: text)
+        if error == nil { access = .allowed } else if error == errAEEventNotPermitted { access = .refused }
+        return error == nil ? text : nil
+    }
+
+    func wrapped(_ script: String) -> String {
+        """
+        try
+            with timeout of \(access == .allowed ? 5 : 60) seconds
+                tell application id "\(rawValue)"
+                    \(script)
+                end tell
+            end timeout
+        on error number n
+            return "lanyard-error " & n
+        end try
+        """
+    }
+
+    static func error(in text: String) -> Int? {
+        guard text.hasPrefix("lanyard-error ") else { return nil }
+        return Int(text.dropFirst(14).trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+    }
+
+    func ask() -> Bool { run("return player state as text") != nil }
 
     /// Asks the app what's on. The first time, macOS asks you for permission.
     func current() -> (track: Track, playhead: Playhead?)? {
+        // "song" is a word Music keeps for itself, so the variable can't be called that.
         let script = """
-        tell application id "\(rawValue)"
-            if player state is stopped then return ""
-            set song to current track
-            return (player state as text) & linefeed & (name of song) & linefeed & (artist of song) & linefeed & (album of song) & linefeed & (player position as text) & linefeed & (duration of song as text)\(self == .spotify ? " & linefeed & (id of song)" : "")
-        end tell
+        if player state is stopped then return ""
+        set theTrack to current track
+        return (player state as text) & linefeed & (name of theTrack) & linefeed & (artist of theTrack) & linefeed & (album of theTrack) & linefeed & (player position as text) & linefeed & (duration of theTrack as text)\(self == .spotify ? " & linefeed & (id of theTrack)" : "")
         """
-        guard isRunning, let result = Processes.output("/usr/bin/osascript", ["-e", script]), result.status == 0 else { return nil }
-        let lines = String(decoding: result.data, as: UTF8.self).components(separatedBy: "\n")
+        guard let lines = run(script)?.components(separatedBy: "\n") else { return nil }
         guard lines.count >= 6 else { return nil }
         // Numbers come with a decimal comma in some languages.
         func number(_ text: String) -> Double { Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0 }
@@ -60,14 +82,10 @@ enum Player: String, CaseIterable {
         return (track, length > 0 ? Playhead(position: number(lines[4]), duration: length, playing: playing, at: .now) : nil)
     }
 
-    func seek(to seconds: TimeInterval) -> Bool {
-        isRunning && Processes.output("/usr/bin/osascript", ["-e", "tell application id \"\(rawValue)\" to set player position to \(Int(seconds))"])?.status == 0
-    }
+    func seek(to seconds: TimeInterval) -> Bool { run("set player position to \(Int(seconds))") != nil }
 
     /// False when macOS or the app said no.
-    func send(_ command: Command) -> Bool {
-        isRunning && Processes.output("/usr/bin/osascript", ["-e", "tell application id \"\(rawValue)\" to \(command.rawValue)"])?.status == 0
-    }
+    func send(_ command: Command) -> Bool { run(command.rawValue) != nil }
 }
 
 /// Spotify and Music announce every change on this Mac, so there's nothing to poll and no permission to ask for.

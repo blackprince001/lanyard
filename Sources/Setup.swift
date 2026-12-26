@@ -31,12 +31,13 @@ enum AgentKind: String, CaseIterable, Identifiable {
     /// It has run on this Mac at least once.
     var isHere: Bool { FileManager.default.fileExists(atPath: folder.path) }
     var isConnected: Bool { AgentSetup.isConnected(file) }
+    var isBehind: Bool { AgentSetup.isBehind(self, file) }
 
     /// Events we listen to. Claude Code and Codex use the same shape of hooks file.
     var events: [String] {
         switch self {
-        case .claude: ["SessionStart", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "StopFailure", "SessionEnd"]
-        case .codex: ["SessionStart", "UserPromptSubmit", "PermissionRequest", "PostToolUse", "Stop", "Interrupt", "SessionEnd"]
+        case .claude: ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "StopFailure", "SessionEnd"]
+        case .codex: ["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "Stop", "Interrupt", "SessionEnd"]
         case .opencode: []
         }
     }
@@ -53,6 +54,18 @@ enum AgentKind: String, CaseIterable, Identifiable {
 enum AgentSetup {
     static func isConnected(_ url: URL) -> Bool {
         (try? String(contentsOf: url, encoding: .utf8))?.contains(CLI.hookFlag) ?? false
+    }
+
+    /// Connected by an older Lanyard, which didn't ask to hear about each step.
+    static func isBehind(_ kind: AgentKind, _ url: URL) -> Bool {
+        guard isConnected(url), let data = try? Data(contentsOf: url) else { return false }
+        if kind == .opencode { return !String(decoding: data, as: UTF8.self).contains("PreToolUse") }
+        let hooks = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["hooks"] as? [String: Any]
+        return !kind.events.allSatisfy { event in
+            (hooks?[event] as? [[String: Any]] ?? []).contains { group in
+                (group["hooks"] as? [[String: Any]] ?? []).contains { ($0["command"] as? String)?.contains(CLI.hookFlag) == true }
+            }
+        }
     }
 
     static func change(_ kind: AgentKind, connect: Bool, binary: String, file: URL? = nil) throws {
@@ -127,14 +140,18 @@ enum AgentSetup {
     })
 
     const server = async ({ directory }) => {
-      const last = new Map(), children = new Set()
+      const last = new Map(), titles = new Map(), children = new Set()
       let queue = Promise.resolve()
       const tell = (id, name, message) => {
         if (!id || children.has(id) || last.get(id) === name) return
         name === "SessionEnd" ? last.delete(id) : last.set(id, name)
         // One at a time, so a quick finish can't arrive before its start.
-        queue = queue.then(() => send({ hook_event_name: name, session_id: id, cwd: directory, message })).catch(() => {})
+        post(id, { hook_event_name: name, message })
       }
+      const post = (id, event) => {
+        queue = queue.then(() => send({ session_id: id, cwd: directory, title: titles.get(id), ...event })).catch(() => {})
+      }
+      const steps = new Set()
       return {
         event: async ({ event }) => {
           const p = event.properties ?? {}, id = p.sessionID ?? p.info?.id
@@ -143,6 +160,17 @@ enum AgentSetup {
               if (p.info?.parentID) children.add(id)
               else tell(id, "SessionStart")
               break
+            case "session.updated":
+              if (p.info?.title && !p.info.title.startsWith("New session")) titles.set(id, p.info.title)
+              break
+            case "message.part.updated": {
+              const part = p.part, session = part?.sessionID
+              if (part?.type !== "tool" || part.state?.status !== "running" || !session || children.has(session) || steps.has(part.callID)) break
+              steps.add(part.callID)
+              const { command, description, filePath } = part.state.input ?? {}
+              post(session, { hook_event_name: "PreToolUse", tool_name: part.tool, tool_input: { command, description, file_path: filePath } })
+              break
+            }
             case "session.status":
               if (p.status?.type === "idle") tell(id, "Stop")
               else if (last.get(id) !== "PermissionRequest") tell(id, "UserPromptSubmit")
