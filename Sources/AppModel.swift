@@ -22,6 +22,8 @@ struct Alert: Equatable {
     var action: Action?
     /// Set for badges from other apps, which bring their own colour.
     var tint: CustomBadge.Tint?
+    /// The companion's face while this shows.
+    var mood = Companion.Mood.needsYou
     var color: Color { tint?.color ?? badge.color }
     var ink: Color { tint?.ink ?? badge.ink }
     enum Action: Equatable {
@@ -79,6 +81,10 @@ final class AppModel {
     var showTips = UserDefaults.standard.object(forKey: "showTips") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showTips, forKey: "showTips") }
     }
+    var showCompanion = UserDefaults.standard.object(forKey: "showCompanion") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showCompanion, forKey: "showCompanion") }
+    }
+    var gaze = CGSize.zero
     var calendarAllowed = false
     var calendarRefused = false
     /// Agents found on this Mac, and the ones connected.
@@ -249,7 +255,7 @@ final class AppModel {
         if let job = kept.first(where: { !$0.running && old[$0.id]?.running != false }) {
             let took = Format.duration(job.ended!.timeIntervalSince(job.started))
             post(Alert(badge: .jobs, title: job.passed ? "Passed" : "Failed",
-                       subtitle: "\(job.name) in \(job.project), \(took)", action: .jump(job.terminal)))
+                       subtitle: "\(job.name) in \(job.project), \(took)", action: .jump(job.terminal), mood: job.passed ? .happy : .sad))
         }
     }
 
@@ -275,7 +281,7 @@ final class AppModel {
             }
             // If you're already in that terminal, you can see it finished.
             if agent.state == .done, old[agent.id] == .working, !Jump.isInFront(agent.terminal) {
-                post(Alert(badge: .agents, title: "Finished", subtitle: agent.project, action: .jump(agent.terminal)))
+                post(Alert(badge: .agents, title: "Finished", subtitle: agent.project, action: .jump(agent.terminal), mood: .happy))
                 return
             }
         }
@@ -331,7 +337,8 @@ final class AppModel {
             old[$0.id] != $0.state && [.needsYou, .failed, .done].contains($0.state) && sources[$0.source] == .allowed
         }), mayDrop(badge.source) {
             post(Alert(badge: .agents, title: badge.title, subtitle: badge.subtitle.isEmpty ? badge.source : "\(badge.source): \(badge.subtitle)",
-                       action: .custom(badge.id), tint: badge.tint))
+                       action: .custom(badge.id), tint: badge.tint,
+                       mood: badge.state == .done ? .happy : badge.state == .failed ? .sad : .needsYou))
         }
     }
 
@@ -425,7 +432,7 @@ final class AppModel {
                 guard let self, let done = self.timer else { return }
                 self.stopTimer()
                 NSSound(named: "Glass")?.play()
-                self.post(Alert(badge: .timer, title: "Time's up", subtitle: "\(Int(done.length / 60)) minutes done", action: .show(.timer)))
+                self.post(Alert(badge: .timer, title: "Time's up", subtitle: "\(Int(done.length / 60)) minutes done", action: .show(.timer), mood: .happy))
             }
         }
         RunLoop.main.add(end, forMode: .common)
@@ -542,7 +549,7 @@ final class AppModel {
         let step = power.percent <= 10 ? 10 : 20
         guard warnedAt == nil || step < warnedAt! else { return }
         warnedAt = step
-        post(Alert(badge: .battery, title: "\(power.percent)% left", subtitle: "Time to plug in", action: nil))
+        post(Alert(badge: .battery, title: "\(power.percent)% left", subtitle: "Time to plug in", action: nil, mood: .sad))
     }
 
     // MARK: Servers

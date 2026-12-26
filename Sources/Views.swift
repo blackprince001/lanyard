@@ -5,6 +5,7 @@ enum Layout {
     static let window = CGSize(width: 860, height: 580)
     static let flare: CGFloat = 8
     static let wing: CGFloat = 52
+    static let companion: CGFloat = 34
     static let tip: CGFloat = 8
     static let song: CGFloat = 36
     /// As wide as the notch, so it stays clear of the menu bar.
@@ -12,11 +13,20 @@ enum Layout {
     /// Small badges sit in rows of three beside the music badge. A fourth row still fits the window.
     static let small: CGFloat = 88, gap: CGFloat = 8
 
+    /// What the closed notch adds on each side. The companion has the right to itself, so it never moves.
+    @MainActor static func sides(_ model: AppModel) -> (left: CGFloat, right: CGFloat) {
+        guard model.mode == .closed else { return (0, 0) }
+        let wing = model.wing == nil ? 0 : wing
+        return model.showCompanion ? (wing == 0 ? 0 : wing + 18, companion) : (wing, wing)
+    }
+    /// How far the closed shape's middle is from the notch's.
+    @MainActor static func shift(_ model: AppModel) -> CGFloat { (sides(model).right - sides(model).left) / 2 }
+
     @MainActor static func size(_ model: AppModel) -> CGSize {
         let top = model.notch.height
         switch model.mode {
         case .closed:
-            return CGSize(width: model.notch.width + (model.wing == nil ? 0 : wing * 2), height: top)
+            return CGSize(width: model.notch.width + sides(model).left + sides(model).right, height: top)
         case .alert: return CGSize(width: 440, height: top + 134)
         case .overview: return CGSize(width: 754, height: fitted(model, top + 10 + grid(model) + 26))
         case .apps: return CGSize(width: 754, height: fitted(model, top + 220))
@@ -50,6 +60,7 @@ struct RootView: View {
     var body: some View {
         let size = Layout.size(model)
         let open = model.mode != .closed
+        let shift = Layout.shift(model)
         let flare: CGFloat = open ? Layout.flare : 0
         let shape = NotchShape(flare: flare, radius: open ? 36 : 10)
 
@@ -65,13 +76,16 @@ struct RootView: View {
             shape.fill(fill)
                 .overlay { if model.mode == .detail(.music) { MusicFill(wash: model.wash).clipShape(shape).transition(.opacity) } }
                 .shadow(color: .black.opacity(open ? 0.28 : 0), radius: 18, y: 8)
+                .offset(x: shift)
             content
                 .padding(.horizontal, flare)
                 .frame(width: size.width + flare * 2, height: size.height, alignment: .top)
                 .clipShape(shape)
+                .offset(x: shift)
             // The badge's slot. With a real notch, the hardware sits exactly here.
             if open { slot }
-            if !open, let timer = model.timer { TimerEdge(timer: timer) }
+            if !open, let timer = model.timer { TimerEdge(timer: timer).offset(x: shift) }
+            if model.showCompanion, [.closed, .alert, .overview, .detail(.agents)].contains(model.mode) { Companion(model: model).transition(.opacity) }
         }
         .frame(width: size.width + flare * 2, height: size.height)
         .contextMenu { SettingsMenu(model: model) }
@@ -99,7 +113,7 @@ struct RootView: View {
     @ViewBuilder private var content: some View {
         Group {
             switch model.mode {
-            case .closed: if let wing = model.wing { WingView(wing: wing) }
+            case .closed: if let wing = model.wing { WingView(wing: wing, room: model.showCompanion ? Layout.sides(model).left : nil) }
             case .alert: if let alert = model.alert { AlertView(model: model, alert: alert) }
             case .overview: measured(OverviewView(model: model), .overview)
             case .detail(let badge): measured(DetailView(model: model, badge: badge), .detail(badge))
@@ -143,6 +157,8 @@ struct Tips: View {
 
 struct WingView: View {
     let wing: AppModel.Wing
+    /// The width on the left to stay in, when the companion has the right.
+    let room: CGFloat?
     var body: some View {
         HStack {
             Image(systemName: wing.icon).font(.system(size: 11, weight: .bold))
@@ -152,8 +168,9 @@ struct WingView: View {
             Spacer()
             Text(wing.text).label(13).foregroundStyle(.white).monospacedDigit()
         }
-        .padding(.horizontal, 14)
-        .frame(maxHeight: .infinity)
+        .padding(.horizontal, room == nil ? 14 : 10)
+        .frame(width: room)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(wing.spoken)
     }
@@ -537,14 +554,27 @@ struct AgentsDetail: View {
             }
         } else {
             Rows(items: model.agents) { agent in
-                Row(icon: agent.state == .waiting ? "hand.raised.fill" : agent.state == .working ? "circle.dotted" : "checkmark",
-                    title: agent.project,
-                    subtitle: agent.status) {
-                    Button("Go") { model.perform(.jump(agent.terminal)) }.buttonStyle(PillStyle(small: true))
-                        .accessibilityLabel("Go to \(agent.project)")
-                }
+                AgentRow(agent: agent) { model.perform(.jump(agent.terminal)) }
             }
         }
+    }
+}
+
+/// The whole row goes to the terminal, so there's no small button to aim for.
+struct AgentRow: View {
+    let agent: AgentSession
+    let go: () -> Void
+    @State private var hovering = false
+    var body: some View {
+        Row(icon: agent.state == .waiting ? "hand.raised.fill" : agent.state == .working ? "circle.dotted" : "checkmark",
+            title: agent.project,
+            subtitle: agent.status) {
+            Button("Go", action: go).buttonStyle(PillStyle(small: true)).accessibilityLabel("Go to \(agent.project)")
+        }
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(hovering ? 0.14 : 0)).padding(.horizontal, -10).padding(.vertical, -5))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: go)
+        .onHover { hovering = $0 }
     }
 }
 
@@ -750,6 +780,7 @@ struct SettingsMenu: View {
         let login = SMAppService.mainApp.status == .enabled
         Button(model.showTips ? "Hide Badge Tips" : "Show Badge Tips") { model.showTips.toggle() }
         Button(model.showSong ? "Hide Song When Closed" : "Show Song When Closed") { model.showSong.toggle() }
+        Button(model.showCompanion ? "Hide the Companion" : "Show the Companion") { model.showCompanion.toggle() }
         Picker("Badges from Other Apps", selection: Bindable(model).extraLayout) {
             ForEach(ExtraLayout.allCases) { Text($0.name).tag($0) }
         }.pickerStyle(.menu)
