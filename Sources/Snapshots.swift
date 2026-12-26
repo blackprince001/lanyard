@@ -15,9 +15,9 @@ enum Snapshots {
         model.agentsHere = [.claude, .codex, .opencode]; model.agentsConnected = [.claude, .codex]
         model.commandInstalled = true
         model.agents = [
-            AgentSession(id: "a", project: "shop", state: .waiting, message: "Claude needs your permission to use Bash", pid: 1, terminal: terminal, updated: .now, agent: "Claude Code"),
-            AgentSession(id: "b", project: "web", state: .working, pid: 1, terminal: terminal, updated: .now, agent: "Codex"),
-            AgentSession(id: "c", project: "model", state: .done, pid: 1, terminal: terminal, updated: .now, agent: "OpenCode")]
+            AgentSession(id: "a", project: "shop", state: .waiting, message: "Claude needs your permission to use Bash", pid: 1, terminal: terminal, updated: .now.addingTimeInterval(-130), agent: "Claude Code", title: "Fix the trip invite emails", started: .now.addingTimeInterval(-600)),
+            AgentSession(id: "b", project: "web", state: .working, pid: 1, terminal: terminal, updated: .now, agent: "Codex", title: "Make the checkout page work on small phones and tablets", doing: "Editing Checkout.tsx", started: .now.addingTimeInterval(-260)),
+            AgentSession(id: "c", project: "model", state: .done, message: "The new model scores 4 points higher on the held-out set.", pid: 1, terminal: terminal, updated: .now.addingTimeInterval(-900), agent: "OpenCode", title: "Compare the two rankers", started: .now.addingTimeInterval(-2000))]
         model.jobs = [
             Job(id: "a", name: "cargo build", project: "engine", pid: 1, terminal: terminal, started: .now.addingTimeInterval(-80)),
             Job(id: "b", name: "pnpm test", project: "shop", pid: 1, terminal: terminal, started: .now.addingTimeInterval(-300), ended: .now.addingTimeInterval(-262), exitCode: 1)]
@@ -48,6 +48,7 @@ enum Snapshots {
         model.meetings = soon
         for badge in Badge.allCases { model.mode = .detail(badge); save(model, "3-\(badge)", folder) }
         model.musicAccess = .notAsked; model.mode = .detail(.music); save(model, "3-music-ask", folder); model.musicAccess = .allowed
+        opening(model, folder)
         model.mode = .overview
         save(model, "2-overview", folder)
         let kept = (model.extraLayout, model.sources)
@@ -98,6 +99,28 @@ enum Snapshots {
             badge("blender", "render", "Rendering", "Scene 2", "film.fill", .red, .active, .progress(0.5)),
         ]
     }()
+
+    /// Pictures of the music badge opening, to see what shows on the way.
+    static func opening(_ model: AppModel, _ folder: String) {
+        NSApp.appearance = NSAppearance(named: .aqua)
+        model.mode = .overview
+        let host = NSHostingView(rootView: ZStack { Color(hex: 0xF2B233); RootView(model: model) }.frame(width: Layout.window.width, height: Layout.window.height))
+        host.frame = NSRect(origin: .zero, size: Layout.window)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        window.orderFrontRegardless()
+        // Drawing a picture takes longer than a frame, so each one opens it again and stops a little later.
+        for frame in 1...9 {
+            model.mode = .overview
+            RunLoop.main.run(until: .now + 0.6)
+            model.mode = .detail(.music)
+            RunLoop.main.run(until: .now + 0.04 * Double(frame))
+            guard let image = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+            host.cacheDisplay(in: host.bounds, to: image)
+            try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(folder)/7-music-opening-\(frame).png"))
+        }
+        window.orderOut(nil)
+    }
 
     private static func save(_ model: AppModel, _ name: String, _ folder: String) { save(RootView(model: model), name, folder) }
 

@@ -3,7 +3,7 @@
 Your Mac's notch, for people who build software. Coloured tips show below it so you know it's there, and a tip hangs lower when that badge has something going on. Rest the pointer on it and the badges drop down:
 
 1. **Next meeting** counts down the last 10 minutes and has a Join button.
-2. **Agents** shows which Claude Code, Codex and OpenCode sessions are working, finished or waiting for you, and takes you to the terminal. Any other agent can report itself with one command.
+2. **Agents** shows which Claude Code, Codex and OpenCode sessions are working, finished or waiting for you. Each one shows its title, the step it's on and how long it's been, and a click takes you to its terminal. Any other agent can report itself with one command.
 3. **Jobs** tells you when a command passes or fails. Put `notch` in front of it: `notch cargo build`.
 4. **Timer** drains the outline of the notch as it runs.
 5. **Servers** lists what's running on which port, with Open and Stop.
@@ -46,7 +46,7 @@ Move the app to `/Applications` before you connect an agent or install the `notc
 Call `notch agent` from your agent's own hooks:
 
 ```sh
-notch agent working --from Gemini
+notch agent working --from Gemini --title "Fix the login page" --message "Running the tests"
 notch agent waiting --from Gemini --message "Wants to run the tests"
 notch agent done --from Gemini
 notch agent end --from Gemini
@@ -77,6 +77,7 @@ Pick a layout under Badges from Other Apps:
   - Claude Code: hooks in `~/.claude/settings.json`. The old file is saved as `settings.json.lanyard-backup`.
   - Codex: hooks in `~/.codex/hooks.json`, with a backup beside it. Codex ignores new hooks until you type `/hooks` and trust them.
   - OpenCode: a plugin at `~/.config/opencode/plugins/lanyard.js`.
+  - Lanyard keeps each open session's title, current step and last line in its own folder on this Mac, and deletes them when the session ends. The title comes from Claude Code's transcript, or from the start of your first message. Commands show without their arguments.
 - **notch command:** a link at `~/.local/bin/notch`.
 - **Jobs, agents and badges:** small files in `~/Library/Application Support/Lanyard`, readable only by you. A job's file has the program and the word after it, never the other arguments, since those can hold passwords.
 - **Calendar:** read on this Mac, only after you connect it.

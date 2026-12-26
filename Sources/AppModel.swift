@@ -90,6 +90,8 @@ final class AppModel {
     /// Agents found on this Mac, and the ones connected.
     var agentsHere: [AgentKind] = []
     var agentsConnected: [AgentKind] = []
+    /// Connected before Lanyard listened for each step.
+    var agentsBehind: [AgentKind] = []
     var commandInstalled = false
     var problem: String?
 
@@ -122,6 +124,7 @@ final class AppModel {
     @ObservationIgnored private var badgesReady = false
     @ObservationIgnored private var droppedAt: [String: Date] = [:]
     @ObservationIgnored private var artSong: String?
+    @ObservationIgnored private var answering = false
     @ObservationIgnored private var warnedAt: Int?
 
     /// Desktop Macs have no battery to show.
@@ -173,6 +176,7 @@ final class AppModel {
     func refreshSetup() {
         agentsHere = AgentKind.allCases.filter(\.isHere)
         agentsConnected = agentsHere.filter(\.isConnected)
+        agentsBehind = agentsConnected.filter(\.isBehind)
         commandInstalled = CommandSetup.isInstalled
         calendarAllowed = calendar.allowed
         calendarRefused = calendar.refused
@@ -271,17 +275,21 @@ final class AppModel {
             if Processes.isAlive($0.pid) { return true }
             StateFolder.remove(id: $0.id, in: StateFolder.agents)
             return false
-        }.sorted { (rank[$0.state]!, $1.updated) < (rank[$1.state]!, $0.updated) }
+        }.sorted {
+            // Working ones go by when they started, or rows would swap places at every step.
+            func time(_ agent: AgentSession) -> Date { agent.state == .working ? agent.started ?? agent.updated : agent.updated }
+            return (rank[$0.state]!, time($1), $0.id) < (rank[$1.state]!, time($0), $1.id)
+        }
         guard loaded else { return }
         for agent in agents where old[agent.id] != agent.state {
             if agent.state == .waiting {
-                post(Alert(badge: .agents, title: "Needs you", subtitle: "\(agent.project): \(agent.message ?? "waiting for an answer")",
+                post(Alert(badge: .agents, title: "Needs you", subtitle: "\(agent.name): \(agent.message ?? "waiting for an answer")",
                            action: .jump(agent.terminal)))
                 return
             }
             // If you're already in that terminal, you can see it finished.
             if agent.state == .done, old[agent.id] == .working, !Jump.isInFront(agent.terminal) {
-                post(Alert(badge: .agents, title: "Finished", subtitle: agent.project, action: .jump(agent.terminal), mood: .happy))
+                post(Alert(badge: .agents, title: "Finished", subtitle: agent.title.map { "\($0), in \(agent.project)" } ?? agent.project, action: .jump(agent.terminal), mood: .happy))
                 return
             }
         }
@@ -463,7 +471,7 @@ final class AppModel {
     func findMusic(asking: Bool) {
         Task {
             let found = await Task.detached {
-                Player.allCases.filter { $0.isRunning && (asking || $0.mayAsk) }.compactMap { $0.current() }
+                Player.allCases.filter { $0.isRunning && (asking || $0.access == .allowed) }.compactMap { $0.current() }
             }.value
             if track == nil, let best = found.first(where: \.track.playing) ?? found.first {
                 track = best.track
@@ -478,8 +486,8 @@ final class AppModel {
         guard let player = track?.player else { return }
         Task {
             let (access, found) = await Task.detached {
-                let access = player.access(asking: false)
-                return (access, access == .allowed ? player.current() : nil)
+                let found = player.access == .allowed ? player.current() : nil
+                return (player.access, found)
             }.value
             guard track?.player == player else { return }
             musicAccess = access
@@ -489,13 +497,16 @@ final class AppModel {
 
     /// Asks once for control of the player, then does the work. Everything that controls music goes through here.
     private func control(_ work: @escaping @Sendable (Player) -> Bool, failed: @escaping () -> Void = {}) {
-        guard let player = track?.player else { return }
+        guard let player = track?.player, !answering else { return }
+        let before = player.access
+        // macOS may be showing its prompt. More presses would only queue up behind it.
+        answering = before != .allowed
         Task {
-            let before = musicAccess
             let (access, worked) = await Task.detached {
-                let access = player.access(asking: true)
-                return (access, access == .allowed && work(player))
+                let worked = work(player)
+                return (player.access, worked)
             }.value
+            answering = false
             musicAccess = access
             if !worked { failed() }
             problem = access == .refused ? "macOS is blocking control of \(player.name)."
@@ -512,7 +523,7 @@ final class AppModel {
         if musicAccess == .refused {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
         } else {
-            control { _ in true }
+            control { $0.ask() }
         }
     }
 

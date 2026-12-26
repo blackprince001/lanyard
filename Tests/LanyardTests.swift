@@ -36,6 +36,52 @@ final class LanyardTests: XCTestCase {
         XCTAssertNil(next("Notification", ["notification_type": "auth_success"]))
     }
 
+    private func after(_ event: [String: Any], _ old: AgentSession?, at time: Double = 0) -> AgentSession? {
+        AgentHook.session(for: event.merging(["cwd": "/me/shop"]) { a, _ in a }, id: "a", old: old, kind: .claude, pid: 1, terminal: Terminal(),
+                          now: Date(timeIntervalSince1970: time))
+    }
+
+    func testAgentsSayWhatTheyAreDoing() throws {
+        let asked = try XCTUnwrap(after(["hook_event_name": "UserPromptSubmit", "prompt": "\n## Fix the **invites**\nthanks"], nil, at: 10))
+        XCTAssertEqual(asked.title, "Fix the invites")
+        XCTAssertEqual(asked.started, Date(timeIntervalSince1970: 10))
+        let edit: [String: Any] = ["hook_event_name": "PreToolUse", "tool_name": "Edit", "tool_input": ["file_path": "/me/shop/Mail.swift"]]
+        let editing = try XCTUnwrap(after(edit, asked, at: 20))
+        XCTAssertEqual(editing.status, "Editing Mail.swift")
+        XCTAssertEqual(editing.started, asked.started, "a step doesn't restart the clock")
+        XCTAssertNil(after(edit, editing, at: 30), "nothing new, nothing written")
+        XCTAssertNil(after(["hook_event_name": "PreToolUse", "agent_id": "x", "tool_name": "Read"], editing), "subagents stay quiet")
+
+        let waiting = try XCTUnwrap(after(["hook_event_name": "Notification", "notification_type": "permission_prompt", "message": "May I?"], editing))
+        XCTAssertEqual(waiting.status, "May I?")
+        let other = after(["hook_event_name": "PreToolUse", "tool_name": "Grep"], waiting)
+        XCTAssertEqual(other?.state, .waiting, "another tool starting doesn't answer it")
+        XCTAssertEqual(other?.message, "May I?")
+
+        let done = try XCTUnwrap(after(["hook_event_name": "Stop", "last_assistant_message": "All `tests` pass.\nMore"], editing, at: 40))
+        XCTAssertEqual(done.status, "All tests pass.")
+        XCTAssertEqual(done.details(Date(timeIntervalSince1970: 160)), "shop, Claude Code, finished 2m ago")
+        XCTAssertNil(after(["hook_event_name": "Notification", "notification_type": "idle_prompt"], done), "the ending stays")
+    }
+
+    func testStepsLeaveOutArgumentsThatCouldBeSecret() {
+        func step(_ command: String) -> String? { AgentStep.describe(["tool_name": "Bash", "tool_input": ["command": command]]) }
+        XCTAssertEqual(step("cargo build --release"), "Running cargo build")
+        XCTAssertEqual(step("KEY=secret deploy"), "Running a command")
+        XCTAssertEqual(step("curl https://me:pw@example.com"), "Running curl")
+        XCTAssertEqual(AgentStep.describe(["tool_name": "mcp__google_docs__read"]), "Using google docs")
+    }
+
+    func testReadsClaudesTitle() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let ai = #"{"type":"ai-title","aiTitle":"Old"}"# + "\n" + #"{"type":"ai-title","aiTitle":"New"}"# + "\n"
+        try Data(ai.utf8).write(to: file)
+        XCTAssertEqual(AgentStep.title(file.path), "New")
+        try Data((#"{"type":"custom-title","customTitle":"Mine"}"# + "\n" + ai).utf8).write(to: file)
+        XCTAssertEqual(AgentStep.title(file.path), "Mine")
+    }
+
     func testOnlyJoinsKnownMeetingServices() {
         XCTAssertEqual(MeetingLink.find(in: [nil, "Room 2", "Join: https://us02web.zoom.us/j/123"])?.host(), "us02web.zoom.us")
         XCTAssertNil(MeetingLink.find(in: ["https://zoom.us.evil.com/j/1", "http://zoom.us/j/1"]))
@@ -62,6 +108,14 @@ final class LanyardTests: XCTestCase {
         XCTAssertEqual(paused.now(later.addingTimeInterval(60)), 30, "stays put while paused")
         XCTAssertEqual(Playhead.update(paused, sameSong: false, playing: true, ["Total Time": 90_000], date: later)?.position, 0)
         XCTAssertNil(Playhead.update(nil, sameSong: false, playing: true, [:]))
+    }
+
+    func testPlayerScriptsReportErrorsInsteadOfHanging() throws {
+        XCTAssertEqual(Player.error(in: "lanyard-error -1743\n"), Int(errAEEventNotPermitted))
+        XCTAssertNil(Player.error(in: "playing\nOne\n"))
+        for script in ["next track", "previous track", "playpause", "set player position to 5"] {
+            XCTAssertTrue(Player.spotify.wrapped(script).contains("with timeout of"), script)
+        }
     }
 
     func testArtOnlyComesFromSpotify() {
@@ -215,6 +269,13 @@ final class LanyardTests: XCTestCase {
         try AgentSetup.change(kind, connect: true, binary: "/Apps/It's here/Lanyard", file: file)
         try AgentSetup.change(kind, connect: true, binary: "/Apps/It's here/Lanyard", file: file)
         XCTAssertTrue(AgentSetup.isConnected(file))
+        XCTAssertFalse(AgentSetup.isBehind(kind, file))
+        var older = try json() as! [String: Any], hooks = older["hooks"] as! [String: Any]
+        hooks["PreToolUse"] = nil
+        older["hooks"] = hooks
+        let copy = folder.appendingPathComponent("older.json")
+        try JSONSerialization.data(withJSONObject: older).write(to: copy)
+        XCTAssertTrue(AgentSetup.isBehind(kind, copy))
         let stop = (try json()["hooks"] as! [String: [Any]])["Stop"]!
         XCTAssertEqual(stop.count, 2, "theirs and ours, with no duplicate")
 

@@ -60,6 +60,15 @@ enum CoverColors {
         return vivid * scale + SIMD3(repeating: wanted - now * scale)
     }
 
+    /// The wash as one colour.
+    static func average(_ wash: CGImage) -> Color {
+        guard let data = wash.dataProvider?.data as Data?, data.count >= 4 else { return Badge.music.color }
+        var sum = SIMD3<Double>.zero
+        for at in stride(from: 0, to: data.count - 3, by: 4) { sum += SIMD3(Double(data[at]), Double(data[at + 1]), Double(data[at + 2])) }
+        sum /= Double(data.count / 4) * 255
+        return Color(.sRGB, red: sum.x, green: sum.y, blue: sum.z)
+    }
+
     static func brightness(_ color: SIMD3<Double>) -> Double { (color * SIMD3(0.2126, 0.7152, 0.0722)).sum() }
 
     static func linear(_ byte: UInt8) -> Double {
@@ -81,9 +90,11 @@ enum CoverColors {
 /// What the music badge is made of: the cover's colours, or pink while there's no cover.
 struct MusicFill: View {
     let wash: CGImage?
+    /// What's underneath, which shows while things fade. Pink would flash there, so it comes from the cover too.
+    static func base(_ wash: CGImage?) -> Color { wash.map(CoverColors.average) ?? Badge.music.color }
     var body: some View {
         ZStack {
-            Badge.music.color
+            Self.base(wash)
             if let wash {
                 Image(decorative: wash, scale: 1).resizable().interpolation(.high)
                     .id(ObjectIdentifier(wash))
@@ -91,7 +102,7 @@ struct MusicFill: View {
             }
         }
         .animation(.easeInOut(duration: 0.6), value: wash.map(ObjectIdentifier.init))
-        // Rounded as one layer, so the pink underneath doesn't show around the corners.
+        // Rounded as one layer, so the colour underneath doesn't show around the corners.
         .compositingGroup()
         .accessibilityHidden(true)
     }

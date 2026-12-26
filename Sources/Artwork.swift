@@ -37,10 +37,8 @@ enum Artwork {
     }
 
     private static func fromMusic() -> NSImage? {
-        let script = "tell application id \"com.apple.Music\" to get raw data of artwork 1 of current track"
-        guard Player.music.isRunning, Player.music.mayAsk,
-              let result = Processes.output("/usr/bin/osascript", ["-e", script]), result.status == 0 else { return nil }
-        return image(fromScript: String(decoding: result.data, as: UTF8.self))
+        guard Player.music.access == .allowed, let text = Player.music.run("return raw data of artwork 1 of current track") else { return nil }
+        return image(fromScript: text)
     }
 
     /// AppleScript prints raw data as «data tdtaFFD8...»: a four letter type, then hex.
