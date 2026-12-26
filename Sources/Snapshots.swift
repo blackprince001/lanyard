@@ -43,7 +43,9 @@ enum Snapshots {
         save(model, "1-closed", folder)
         let waiting = model.agents, soon = model.meetings
         model.agents = []; model.meetings = []; save(model, "1-closed-song", folder)
-        model.agents = waiting; model.meetings = soon
+        model.jobs.removeAll { !$0.running }; save(model, "1-closed-working", folder)
+        model.showCompanion = false; model.agents = waiting; save(model, "1-closed-alone", folder); model.showCompanion = true
+        model.meetings = soon
         for badge in Badge.allCases { model.mode = .detail(badge); save(model, "3-\(badge)", folder) }
         model.musicAccess = .notAsked; model.mode = .detail(.music); save(model, "3-music-ask", folder); model.musicAccess = .allowed
         model.mode = .overview
@@ -62,7 +64,11 @@ enum Snapshots {
         model.extraLayout = kept.0; model.sources = kept.1
         model.mode = .alert
         model.alert = Alert(badge: .jobs, title: "Failed", subtitle: "pnpm test in shop, 38s", action: .jump(terminal))
-        save(model, "4-alert", folder)
+        model.alert?.mood = .sad; save(model, "4-alert", folder)
+        model.alert = Alert(badge: .agents, title: "Finished", subtitle: "web", action: .jump(terminal), mood: .happy)
+        save(model, "4-alert-finished", folder)
+        model.alert = Alert(badge: .meeting, title: "In 10 min", subtitle: "Design review", action: .show(.meeting))
+        save(model, "4-alert-meeting", folder)
         model.timer = nil; model.track = nil; model.art = nil; model.wash = nil; model.playhead = nil; model.agents = []; model.jobs = []; model.agentsConnected = []; model.commandInstalled = false
         model.hasNotch = false
         model.mode = .closed; save(model, "5-empty-closed", folder)

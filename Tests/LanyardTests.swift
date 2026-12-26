@@ -171,6 +171,27 @@ final class LanyardTests: XCTestCase {
         } }
     }
 
+    @MainActor func testCompanionLooksAtThePointer() {
+        let home = CGPoint(x: 800, y: 1000)
+        XCTAssertEqual(AppModel.gaze(from: home, to: home), .zero)
+        XCTAssertEqual(AppModel.gaze(from: home, to: CGPoint(x: 0, y: 0)), CGSize(width: -1, height: 1)) // Down and to the left.
+    }
+
+    @MainActor func testCompanionShowsWhatIsGoingOn() {
+        let model = AppModel()
+        XCTAssertEqual(model.mood, .calm)
+        func agent(_ state: AgentSession.State) -> AgentSession {
+            AgentSession(id: "a", project: "shop", state: state, pid: 1, terminal: Terminal(), updated: .now)
+        }
+        model.agents = [agent(.working)]
+        XCTAssertEqual(model.mood, .working)
+        model.agents = [agent(.waiting)]
+        XCTAssertEqual(model.mood, .needsYou)
+        model.mode = .alert
+        model.alert = Alert(badge: .agents, title: "", subtitle: "", mood: .happy)
+        XCTAssertEqual(model.mood, .happy)
+    }
+
     func testStateFilesRejectPaths() {
         XCTAssertNil(StateFolder.file("../../x", in: StateFolder.jobs))
         XCTAssertNotNil(StateFolder.file("ses_4f2", in: StateFolder.agents), "OpenCode's ids")

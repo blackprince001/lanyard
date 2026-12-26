@@ -94,7 +94,7 @@ final class PanelController {
         let size = Layout.size(model)
         let frame = panel.frame
         // One extra point on top, because the pointer rests on the very edge of the screen.
-        if NSRect(x: frame.midX - size.width / 2, y: frame.maxY - size.height, width: size.width, height: size.height + 1).contains(point) { return true }
+        if NSRect(x: frame.midX + Layout.shift(model) - size.width / 2, y: frame.maxY - size.height, width: size.width, height: size.height + 1).contains(point) { return true }
         guard model.mode == .closed else { return false }
         // People will point at whatever hangs below, so the song badge and the tips count too.
         func below(_ top: CGFloat, _ width: CGFloat, _ height: CGFloat) -> Bool {
@@ -105,7 +105,18 @@ final class PanelController {
             || model.showTips && below(song, CGFloat(model.badges.count + (model.customs.isEmpty ? 0 : 1)) * 22, Layout.tip)
     }
 
+    /// Pointing at the companion goes straight to your agents.
+    private var isOnCompanion: Bool {
+        let x = NSEvent.mouseLocation.x - panel.frame.midX - model.notch.width / 2
+        return model.showCompanion && x >= 0 && NSEvent.mouseLocation.y > panel.frame.maxY - model.notch.height
+    }
+
     private func pointerMoved() {
+        if model.showCompanion {
+            let gaze = AppModel.gaze(from: NSPoint(x: panel.frame.midX + model.notch.width / 2 + Layout.companion / 2, y: panel.frame.maxY - 16),
+                                     to: NSEvent.mouseLocation)
+            if gaze != model.gaze { model.gaze = gaze }
+        }
         // Hidden panels still hear the pointer, and mustn't open where you can't see them.
         let inside = panel.isOnActiveSpace && contains(NSEvent.mouseLocation)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
@@ -115,7 +126,7 @@ final class PanelController {
         closing?.cancel()
         switch (model.mode, inside) {
         case (.closed, true):
-            opening = after(0.12) { $0.model.show(.overview) }
+            opening = after(0.12) { $0.model.show($0.isOnCompanion ? .detail(.agents) : .overview) }
         case (.alert, _):
             model.holdAlert(for: inside ? nil : 2)
         case (_, false):

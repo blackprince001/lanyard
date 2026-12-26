@@ -10,6 +10,8 @@ Your Mac's notch, for people who build software. Coloured tips show below it so 
 6. **Music** shows the cover, the song and a squiggly slider you can drag, with play, pause and skip. The badge takes its colours from the cover. While something plays in Spotify or Apple Music, a small badge with the song hangs under the notch. Music in a browser isn't picked up.
 7. **Battery** shows what's left and warns you at 20 and 10 percent.
 
+The badge from the logo hangs beside the notch and watches your pointer. It reads along while agents or jobs run, looks startled when something needs you, and drops down with every alert, happy or sad. Point at it to go straight to your agents, then click one to open its terminal. You can hide it in settings.
+
 Other programs can hang badges too. See [Badges from other apps](#badges-from-other-apps).
 
 It follows the system's light or dark setting. It hides while an app is full screen and in Mission Control. On a screen without a notch, Lanyard sits under a small black pill at the top.
@@ -36,7 +38,7 @@ Move the app to `/Applications` before you connect an agent or install the `notc
 ## Use
 
 - Press ⌃⌥N to open the badges from the keyboard, 1 to 7 to pick one, and Esc to go back.
-- Right-click the panel, or use its ••• button, for settings. You can hide the tips and the song badge there, connect agents, and choose how badges from other apps are laid out.
+- Right-click the panel, or use its ••• button, for settings. You can hide the companion, the tips and the song badge there, connect agents, and choose how badges from other apps are laid out.
 - `notch` keeps the command's exit code, so `notch make && ./run` works. It runs programs, not shell aliases.
 
 ## Other agents
