@@ -6,7 +6,7 @@ enum CLI {
     static let hookFlag = "--lanyard-agent-hook"
 
     static func wanted(_ arguments: [String]) -> Bool {
-        (arguments[0] as NSString).lastPathComponent == "notch" || arguments.contains(hookFlag)
+        (arguments[0] as NSString).lastPathComponent == "notch" || arguments.contains(hookFlag) || arguments.dropFirst().first == ToolGuard.flag
     }
 
     static func run(_ arguments: [String]) -> Int32 {
@@ -16,13 +16,18 @@ enum CLI {
             return 0
         }
         let command = Array(arguments.dropFirst())
+        if command.first == ToolGuard.flag { ToolGuard.run(Array(command.dropFirst())) }
+        // The same care as for agent below, so a program called tool still runs.
+        if command.first == "tool", command.count > 1, ToolCommand.words.contains(command[1]) || command[1].hasPrefix("-") {
+            return ToolCommand.run(Array(command.dropFirst()))
+        }
         if command.first == "badge" { return BadgeCommand.run(Array(command.dropFirst())) }
         // Only with a state after it, so `notch agent "fix the tests"` can still run a program called agent.
         if command.first == "agent", command.count > 1, AgentCommand.states.keys.contains(command[1]) || command[1].hasPrefix("--") {
             return AgentCommand.run(Array(command.dropFirst()))
         }
         if command.isEmpty || ["-h", "--help"].contains(command[0]) {
-            print("Usage: notch COMMAND [ARGUMENTS]\n\nRuns the command and shows in the notch when it passes or fails.\nExample: notch cargo build\n\nTo hang a badge of your own, see: notch badge --help\nTo show what an agent is doing, see: notch agent --help")
+            print("Usage: notch COMMAND [ARGUMENTS]\n\nRuns the command and shows in the notch when it passes or fails.\nExample: notch cargo build\n\nTo hang a badge of your own, see: notch badge --help\nTo show what an agent is doing, see: notch agent --help\nTo add a switch that runs a command, see: notch tool --help")
             return command.isEmpty ? 64 : 0
         }
         return runJob(command)

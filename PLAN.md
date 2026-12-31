@@ -22,7 +22,18 @@ Done: badge files, asking before a new source shows, `notch badge set`, `remove`
 2. Add `notch badge ask`.
 3. Add an MCP server that uses the same commands.
 
-## 4. Things to hold
+## 4. Tools
+
+Switches that run one command, so a small tool doesn't need its own app. The format, and what happens when something goes wrong, is in [docs/TOOLS.md](docs/TOOLS.md).
+
+1. **Switch**, with Awake as the first real one. Done.
+2. **Button**, which runs once and says how it went. Needs a real tool that wants it.
+3. **Readout**, which checks something every few minutes. Needs one too, and a limit on how long a check may take.
+4. **A skill for agents**, once the format has stopped moving.
+
+Holds for all of them: nothing runs until you've allowed that exact command, tools never get Lanyard's own permissions, and nothing outlives Lanyard.
+
+## 5. Things to hold
 
 - **Clipboard:** the last few copies. It must skip anything a password manager marks as private, and keep nothing on disk.
 - **Hold:** park a file and drag it out later.

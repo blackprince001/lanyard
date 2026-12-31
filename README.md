@@ -12,7 +12,7 @@ Your Mac's notch, for people who build software. Coloured tips show below it so 
 
 The badge from the logo hangs beside the notch and watches your pointer. It reads along while agents or jobs run, looks startled when something needs you, and drops down with every alert, happy or sad. Point at it to go straight to your agents, then click one to open its terminal. You can hide it in settings.
 
-Other programs can hang badges too. See [Badges from other apps](#badges-from-other-apps).
+Other programs can hang badges too. See [Badges from other apps](#badges-from-other-apps). You can also add your own switches. See [Tools](#tools).
 
 It follows the system's light or dark setting. It hides while an app is full screen and in Mission Control. On a screen without a notch, Lanyard sits under a small black pill at the top.
 
@@ -71,6 +71,18 @@ Pick a layout under Badges from Other Apps:
 
 [docs/PROTOCOL.md](docs/PROTOCOL.md) has the file format, for programs that would rather write it themselves.
 
+## Tools
+
+A tool is a switch in the notch that runs one command, so a small job doesn't need its own app. This one keeps your Mac awake:
+
+```json
+{ "lanyard": 1, "title": "Awake", "icon": "cup.and.saucer.fill", "color": "teal", "switch": { "run": ["/usr/bin/caffeinate", "-i"] } }
+```
+
+Save it as `awake.json` and run `notch tool add awake.json`. Lanyard shows you the exact command and won't run it until you allow it. If the command or a file it names changes, Lanyard asks again. Tools don't get Lanyard's permissions, and they stop when Lanyard does.
+
+[docs/TOOLS.md](docs/TOOLS.md) has the format and what happens when something goes wrong.
+
 ## What it touches
 
 - **Agents:** connecting changes one file, and disconnecting undoes it.
@@ -80,6 +92,7 @@ Pick a layout under Badges from Other Apps:
   - Lanyard keeps each open session's title, current step and last line in its own folder on this Mac, and deletes them when the session ends. The title comes from Claude Code's transcript, or from the start of your first message. Commands show without their arguments.
 - **notch command:** a link at `~/.local/bin/notch`.
 - **Jobs, agents and badges:** small files in `~/Library/Application Support/Lanyard`, readable only by you. A job's file has the program and the word after it, never the other arguments, since those can hold passwords.
+- **Tools:** their files and a note of what's running, in the same folder. Lanyard runs only the commands you allow.
 - **Calendar:** read on this Mac, only after you connect it.
 
 - **Spotify and Music:** both announce song changes on this Mac, which needs no permission. Controlling them does. Click **Allow control** in Music, or press any playback button, and macOS asks once for each app. That also gives the exact position and Apple Music covers.
