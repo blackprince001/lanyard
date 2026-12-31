@@ -12,7 +12,7 @@ enum StateFolder {
     static var agents: URL { root.appendingPathComponent("agents", isDirectory: true) }
 
     static func prepare() {
-        for folder in [root, jobs, agents, BadgeFolder.root] {
+        for folder in [root, jobs, agents, BadgeFolder.root, ToolFolder.root, ToolRecord.folder] {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                      attributes: [.posixPermissions: 0o700])
         }

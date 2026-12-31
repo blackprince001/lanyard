@@ -11,7 +11,7 @@ enum Layout {
     /// As wide as the notch, so it stays clear of the menu bar.
     @MainActor static func songWidth(_ model: AppModel) -> CGFloat { max(model.notch.width, 200) }
     /// Small badges sit in rows of three beside the music badge. A fourth row still fits the window.
-    static let small: CGFloat = 88, gap: CGFloat = 8
+    static let small: CGFloat = 88, gap: CGFloat = 8, tool: CGFloat = 36
 
     /// What the closed notch adds on each side. The companion has the right to itself, so it never moves.
     @MainActor static func sides(_ model: AppModel) -> (left: CGFloat, right: CGFloat) {
@@ -30,7 +30,7 @@ enum Layout {
         case .alert: return CGSize(width: 440, height: top + 134)
         case .overview: return CGSize(width: 754, height: fitted(model, top + 10 + grid(model) + 26))
         case .apps: return CGSize(width: 754, height: fitted(model, top + 220))
-        case .detail, .custom: return CGSize(width: max(440, model.notch.width + 230), height: fitted(model, top + 150))
+        case .detail, .custom, .tool, .tools: return CGSize(width: max(440, model.notch.width + 230), height: fitted(model, top + 150))
         }
     }
 }
@@ -51,7 +51,8 @@ struct RootView: View {
         switch model.mode {
         case .closed: .black
         case .alert: model.alert?.color ?? .black
-        case .overview, .apps: Palette.panel
+        case .overview, .apps, .tools: Palette.panel
+        case .tool(let id): model.toolbox.tool(id)?.tint.color ?? Palette.panel
         case .custom(let id): model.customs.first { $0.id == id }?.tint.color ?? Palette.panel
         case .detail(.music): MusicFill.base(model.wash)
         case .detail(let badge): badge.color
@@ -120,6 +121,8 @@ struct RootView: View {
             case .overview: measured(OverviewView(model: model), .overview)
             case .detail(let badge): measured(DetailView(model: model, badge: badge), .detail(badge))
             case .apps: measured(AppsView(model: model), .apps)
+            case .tools: measured(ToolsView(model: model), .tools)
+            case .tool(let id): if let tool = model.toolbox.tool(id) { measured(ToolDetail(model: model, tool: tool), .tool(id)) }
             case .custom(let id):
                 if let badge = model.customs.first(where: { $0.id == id }) { measured(CustomDetail(model: model, badge: badge), .custom(id)) }
             }
@@ -145,9 +148,9 @@ struct Tips: View {
                     .frame(width: 18, height: active ? Layout.tip : 4)
                     .animation(.easeOut(duration: 0.2), value: active)
             }
-            // Other apps share one tip, so the row never outgrows the notch.
-            if !model.customs.isEmpty {
-                let active = model.customs.contains { [.active, .needsYou].contains($0.state) }
+            // Other apps and tools share one tip, so the row never outgrows the notch.
+            if !model.customs.isEmpty || !model.toolbox.tools.isEmpty {
+                let active = model.toolbox.anyOn || model.customs.contains { [.active, .needsYou].contains($0.state) }
                 UnevenRoundedRectangle(bottomLeadingRadius: 3, bottomTrailingRadius: 3).fill(Color(light: 0x6E6E76, dark: 0xA0A0A8))
                     .frame(width: 18, height: active ? Layout.tip : 4)
                     .animation(.easeOut(duration: 0.2), value: active)
@@ -298,6 +301,7 @@ struct OverviewView: View {
                     }
                 }
             }.frame(height: Layout.grid(model))
+            if !model.toolbox.tools.isEmpty { ToolRow(model: model) }
             if !model.customs.isEmpty, model.extraLayout != .page { ExtraBadges(model: model) }
             if let source = model.requests.first { RequestStrip(model: model, source: source) }
         }
@@ -827,6 +831,9 @@ struct SettingsMenu: View {
                     }
                 }
             }
+        }
+        if !model.toolbox.tools.isEmpty {
+            Menu("Tools") { ForEach(model.toolbox.tools) { tool in Button(tool.title) { model.show(.tool(tool.id)) } } }
         }
         Button(login ? "Don't Open at Login" : "Open at Login") {
             model.attempt { login ? try SMAppService.mainApp.unregister() : try SMAppService.mainApp.register() }

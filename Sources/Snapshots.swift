@@ -51,7 +51,27 @@ enum Snapshots {
         opening(model, folder)
         model.mode = .overview
         save(model, "2-overview", folder)
+        func tool(_ id: String, _ title: String, _ subtitle: String, _ icon: String, _ tint: CustomBadge.Tint, _ run: [String]) -> Tool {
+            Tool(id: id, title: title, subtitle: subtitle, icon: icon, tint: tint, run: run, definition: id)
+        }
+        let awake = tool("awake", "Awake", "Keeps this Mac from sleeping", "cup.and.saucer.fill", .teal, ["/usr/bin/caffeinate", "-i"])
+        let database = tool("database", "Shop database", "Postgres for the shop", "cylinder.split.1x2.fill", .blue, ["/opt/homebrew/opt/postgresql@17/bin/postgres", "-D", "/Users/me/Library/Application Support/shop db", "-p", "5433"])
+        let tunnel = tool("tunnel", "Tunnel", "Shares localhost:3000", "network", .orange, ["/opt/homebrew/bin/cloudflared", "tunnel", "run", "shop"])
+        let odd = Tool(id: "old-one", title: "old-one", icon: "exclamationmark.triangle.fill", broken: "Lanyard doesn't know switch.shell.")
+        let box = model.toolbox
+        box.sample([awake, database, tunnel, odd], states: ["awake": .on(.now.addingTimeInterval(-7400))], allowed: [awake, tunnel])
+        save(model, "8-tools", folder)
+        for id in ["awake", "database", "old-one"] { model.mode = .tool(id); save(model, "8-tool-\(id)", folder) }
+        box.sample([awake, database, tunnel, odd, tool("vpn", "VPN", "", "lock.fill", .green, ["/bin/sleep"])], states: ["awake": .on(.now.addingTimeInterval(-7400))],
+                   allowed: [awake, tunnel], problems: ["tunnel": "error: no tunnel called shop"])
+        model.mode = .overview; save(model, "8-tools-five", folder)
+        model.mode = .tools; save(model, "8-tools-page", folder)
+        model.mode = .tool("tunnel"); save(model, "8-tool-tunnel", folder)
+        model.mode = .overview
         let kept = (model.extraLayout, model.sources)
+        // The fullest the panel can get.
+        model.customs = Array(samples.prefix(12)); model.extraLayout = .rows; model.requests = ["codex"]; save(model, "8-tools-full", folder)
+        model.requests = []; box.sample([], states: [:], allowed: [])
         for count in [4, 12] {
             model.customs = Array(samples.prefix(count)).sorted { ($0.state.rank, $0.id) < ($1.state.rank, $1.id) }
             for layout in ExtraLayout.allCases { model.extraLayout = layout; save(model, "6-\(layout)-\(count)", folder) }

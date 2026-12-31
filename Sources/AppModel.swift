@@ -27,13 +27,13 @@ struct Alert: Equatable {
     var color: Color { tint?.color ?? badge.color }
     var ink: Color { tint?.ink ?? badge.ink }
     enum Action: Equatable {
-        case jump(Terminal), join(URL), show(Badge), custom(String), review
+        case jump(Terminal), join(URL), show(Badge), custom(String), tool(String), review
         var label: String {
             switch self {
             case .jump: "Go to terminal"
             case .join: "Join"
             case .show(.timer): "Start another"
-            case .show, .custom: "Show"
+            case .show, .custom, .tool: "Show"
             case .review: "Decide"
             }
         }
@@ -51,7 +51,7 @@ struct FocusTimer: Codable, Equatable {
 
 @MainActor @Observable
 final class AppModel {
-    enum Mode: Hashable { case closed, alert, overview, detail(Badge), custom(String), apps }
+    enum Mode: Hashable { case closed, alert, overview, detail(Badge), custom(String), apps, tool(String), tools }
 
     var mode: Mode = .closed
     var alert: Alert?
@@ -109,6 +109,8 @@ final class AppModel {
     /// Moves with the slow tick, so minute counts refresh.
     var now = Date.now
 
+    let toolbox = ToolBox()
+
     @ObservationIgnored let calendar = MeetingSource()
     @ObservationIgnored private var watchers: [FolderWatcher] = []
     @ObservationIgnored private var slowTick: Timer?
@@ -136,10 +138,15 @@ final class AppModel {
         StateFolder.prepare()
         watchers = [FolderWatcher(StateFolder.jobs) { [weak self] in self?.loadJobs() },
                     FolderWatcher(StateFolder.agents) { [weak self] in self?.loadAgents() },
+                    FolderWatcher(ToolFolder.root) { [weak self] in self?.toolbox.load() },
                     FolderWatcher(BadgeFolder.root) { [weak self] in self?.loadBadgesSoon() }].compactMap { $0 }
         loadJobs()
         loadAgents()
         loadBadgesSoon()
+        toolbox.post = { [weak self] in self?.post($0) }
+        toolbox.review = { [weak self] in if let self, mode != .closed { perform(.tool($0)) } }
+        toolbox.removed = { [weak self] in if self?.mode == .tool($0) { self?.show(.overview) } }
+        toolbox.load()
         loaded = true
         refreshSetup()
         calendar.watch { [weak self] in self?.loadMeetings() }
@@ -197,6 +204,7 @@ final class AppModel {
         refreshSetup()
         scanServers()
         syncPlayhead()
+        toolbox.load() // An editor can save a file without the folder noticing.
         let tick = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.scanServers() }
         }
@@ -236,6 +244,7 @@ final class AppModel {
         case .join(let url): NSWorkspace.shared.open(url); show(.closed)
         case .show(let badge): show(.detail(badge))
         case .custom(let id): show(customs.contains { $0.id == id } ? .custom(id) : .overview)
+        case .tool(let id): show(toolbox.tool(id) == nil ? .overview : .tool(id))
         case .review: show(.overview)
         }
     }
