@@ -1,14 +1,110 @@
 import SwiftUI
 
-/// One row of switches in the overview. The rest are a click away, so the panel always fits.
+/// One row of tools in the overview, four places wide. The rest are a click away, so the panel always fits.
 struct ToolRow: View {
     let model: AppModel
     var body: some View {
-        let all = model.toolbox.tools, shown = all.count > 4 ? 3 : all.count
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Layout.gap), count: 4), spacing: Layout.gap) {
-            ForEach(all.prefix(shown)) { ToolSwitch(model: model, tool: $0) }
-            if all.count > shown { MoreButton(count: all.count - shown, height: Layout.tool) { model.show(.tools) } }
+        let all = model.toolbox.tools, shown = Self.fitting(all)
+        GeometryReader { box in
+            let place = (box.size.width - 3 * Layout.gap) / 4
+            HStack(spacing: Layout.gap) {
+                ForEach(all.prefix(shown)) { ToolTile(model: model, tool: $0).frame(width: $0.places == 2 ? place * 2 + Layout.gap : place) }
+                if all.count > shown { MoreButton(count: all.count - shown, height: Layout.tool) { model.show(.tools) }.frame(width: place) }
+            }
+        }.frame(height: Layout.tool)
+    }
+
+    /// How many fit, leaving a place for the "more" button if that isn't all of them.
+    static func fitting(_ tools: [Tool]) -> Int {
+        if tools.reduce(0, { $0 + $1.places }) <= 4 { return tools.count }
+        var used = 0
+        return tools.prefix { used += $0.places; return used <= 3 }.count
+    }
+}
+
+extension Tool {
+    /// A slider needs room to slide.
+    var places: Int { kind == .slider ? 2 : 1 }
+}
+
+struct ToolTile: View {
+    let model: AppModel, tool: Tool
+    var body: some View {
+        if tool.kind == .slider, model.toolbox.look(tool) == .off {
+            ToolSlider(box: model.toolbox, tool: tool, fill: tool.tint.color, ink: tool.tint.ink, text: Palette.text)
+                .contextMenu { Button("Details") { model.show(.tool(tool.id)) } }
+                .accessibilityAction(named: "Details") { model.show(.tool(tool.id)) }
+        } else {
+            ToolSwitch(model: model, tool: tool)
         }
+    }
+}
+
+/// Filled up to its level. Drag or click anywhere on it.
+struct ToolSlider: View {
+    let box: ToolBox, tool: Tool
+    let fill: Color, ink: Color, text: Color
+    /// Off where the name is already beside it.
+    var named = true
+    @State private var hovering = false
+    @State private var dragging = false
+    /// The fill never gets narrower than this, so there's a handle to grab at 0.
+    private let end: CGFloat = 11
+
+    var body: some View {
+        let level = box.levels[tool.id]
+        GeometryReader { space in
+            let width = end + (space.size.width - end) * CGFloat(level ?? 0) / 100
+            ZStack(alignment: .leading) {
+                text.opacity(0.1)
+                words(level, text)
+                ZStack(alignment: .leading) {
+                    fill
+                    words(level, ink)
+                    Capsule().fill(ink).frame(width: 3, height: hovering || dragging ? 20 : 14).offset(x: width - end / 2 - 1.5)
+                        .animation(.easeOut(duration: 0.12), value: hovering || dragging)
+                }
+                .mask(alignment: .leading) { Rectangle().frame(width: width) }
+                .opacity(level == nil ? 0 : 1)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged {
+                    dragging = true
+                    box.slide(tool.id, to: Self.level(at: $0.location.x, width: space.size.width, end: end))
+                }
+                .onEnded { _ in dragging = false })
+        }
+        .frame(height: Layout.tool)
+        .onHover { hovering = $0 }
+        .help(tool.subtitle)
+        .accessibilityElement()
+        .accessibilityLabel(tool.title)
+        .accessibilityValue(level.map { "\($0)%" } ?? "")
+        .accessibilityHint(tool.subtitle)
+        .accessibilityAdjustableAction { change in
+            if let level { box.slide(tool.id, to: level + (change == .increment ? 5 : -5)) }
+        }
+    }
+
+    /// The handle sits under the pointer, and both ends are easy to reach.
+    static func level(at x: CGFloat, width: CGFloat, end: CGFloat) -> Int {
+        guard width > end else { return 0 }
+        return Int((min(1, max(0, (x - end / 2) / (width - end))) * 100).rounded())
+    }
+
+    private func words(_ level: Int?, _ color: Color) -> some View {
+        HStack(spacing: 8) {
+            if named {
+                Image(systemName: tool.icon).font(.system(size: 13, weight: .bold)).frame(width: 18)
+                Text(tool.title).label(13).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if let level { Text("\(level)%").label(12.5).monospacedDigit() }
+        }
+        .foregroundStyle(color)
+        .padding(.leading, 14).padding(.trailing, 14).frame(height: Layout.tool)
     }
 }
 
@@ -24,7 +120,8 @@ extension ToolBox {
 
     func status(_ tool: Tool, _ now: Date) -> String {
         switch state(tool.id) {
-        case .off: tool.broken != nil ? "Broken" : problems[tool.id] != nil ? "Off, with a problem" : isAllowed(tool) ? "Off" : "Needs your OK"
+        case .off where tool.kind == .slider && look(tool) == .off: levels[tool.id].map { "\($0)%" } ?? "Ready"
+        case .off: tool.broken != nil ? "Broken" : problems[tool.id] != nil ? (tool.kind == .slider ? "Has a problem" : "Off, with a problem") : isAllowed(tool) ? "Off" : "Needs your OK"
         case .starting: "Turning on"
         case .on(let since): "On for \(Format.rough(now.timeIntervalSince(since)))"
         case .stopping: "Turning off"
@@ -93,7 +190,11 @@ struct ToolsView: View {
                 Rows(items: model.toolbox.tools) { tool in
                     let look = model.toolbox.look(tool)
                     Row(icon: tool.icon, title: tool.title, subtitle: model.toolbox.status(tool, model.now)) {
-                        if [.on, .off, .busy].contains(look) {
+                        if tool.kind == .slider {
+                            if look == .off {
+                                ToolSlider(box: model.toolbox, tool: tool, fill: tool.tint.color, ink: tool.tint.ink, text: Palette.text, named: false).frame(width: 116)
+                            }
+                        } else if [.on, .off, .busy].contains(look) {
                             Button(look == .on ? "Turn off" : "Turn on") { model.toolbox.press(tool.id) }.disabled(look == .busy)
                                 .accessibilityLabel("Turn \(look == .on ? "off" : "on") \(tool.title)")
                         }
@@ -134,12 +235,19 @@ struct ToolDetail: View {
                     .padding(.horizontal, 12).padding(.vertical, 10)
                     .background(tool.tint.ink.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityLabel("Command: \(tool.command)")
+                if tool.kind == .slider {
+                    Text("Sliding runs it with a number from 0 to 100 on the end. Opening this panel runs it as it is, to read the level.")
+                        .label(13).fixedSize(horizontal: false, vertical: true)
+                }
             }
             if let problem = box.problems[tool.id] {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").label(13).fixedSize(horizontal: false, vertical: true)
             }
+            if tool.kind == .slider, allowed {
+                ToolSlider(box: model.toolbox, tool: tool, fill: tool.tint.ink, ink: tool.tint.color, text: tool.tint.ink, named: false)
+            }
             HStack(spacing: 8) {
-                if tool.broken == nil {
+                if tool.broken == nil, !(tool.kind == .slider && allowed) {
                     if allowed || look == .on || look == .busy {
                         Button(look == .on ? "Turn off" : look == .busy ? box.status(tool, model.now) : "Turn on") { box.press(tool.id) }.disabled(look == .busy)
                     } else {

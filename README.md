@@ -12,7 +12,7 @@ Your Mac's notch, for people who build software. Coloured tips show below it so 
 
 The badge from the logo hangs beside the notch and watches your pointer. It reads along while agents or jobs run, looks startled when something needs you, and drops down with every alert, happy or sad. Point at it to go straight to your agents, then click one to open its terminal. You can hide it in settings.
 
-Other programs can hang badges too. See [Badges from other apps](#badges-from-other-apps). You can also add your own switches. See [Tools](#tools).
+Other programs can hang badges too. See [Badges from other apps](#badges-from-other-apps). You can also add your own switches and sliders. See [Tools](#tools).
 
 It follows the system's light or dark setting. It hides while an app is full screen and in Mission Control. On a screen without a notch, Lanyard sits under a small black pill at the top.
 
@@ -73,10 +73,10 @@ Pick a layout under Badges from Other Apps:
 
 ## Tools
 
-A tool is a switch in the notch that runs one command, so a small job doesn't need its own app. This one keeps your Mac awake:
+A tool is a switch or slider in the notch that runs one command, so a small job doesn't need its own app. This one keeps your Mac and its screen awake:
 
 ```json
-{ "lanyard": 1, "title": "Awake", "icon": "cup.and.saucer.fill", "color": "teal", "switch": { "run": ["/usr/bin/caffeinate", "-i"] } }
+{ "lanyard": 1, "title": "Awake", "icon": "cup.and.saucer.fill", "color": "teal", "switch": { "run": ["/usr/bin/caffeinate", "-d", "-i"] } }
 ```
 
 Save it as `awake.json` and run `notch tool add awake.json`. Lanyard shows you the exact command and won't run it until you allow it. If the command or a file it names changes, Lanyard asks again. Tools don't get Lanyard's permissions, and they stop when Lanyard does.

@@ -24,12 +24,13 @@ Done: badge files, asking before a new source shows, `notch badge set`, `remove`
 
 ## 4. Tools
 
-Switches that run one command, so a small tool doesn't need its own app. The format, and what happens when something goes wrong, is in [docs/TOOLS.md](docs/TOOLS.md).
+Switches and sliders that run one command, so a small tool doesn't need its own app. The format, and what happens when something goes wrong, is in [docs/TOOLS.md](docs/TOOLS.md).
 
 1. **Switch**, with Awake as the first real one. Done.
-2. **Button**, which runs once and says how it went. Needs a real tool that wants it.
-3. **Readout**, which checks something every few minutes. Needs one too, and a limit on how long a check may take.
-4. **A skill for agents**, once the format has stopped moving.
+2. **Slider**, with the keyboard light as the first real one. Done.
+3. **Button**, which runs once and says how it went. Needs a real tool that wants it.
+4. **Readout**, which checks something every few minutes. Needs one too, and a limit on how long a check may take.
+5. **A skill for agents**, once the format has stopped moving.
 
 Holds for all of them: nothing runs until you've allowed that exact command, tools never get Lanyard's own permissions, and nothing outlives Lanyard.
 

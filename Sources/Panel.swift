@@ -65,7 +65,8 @@ final class PanelController {
         monitors = [
             NSEvent.addGlobalMonitorForEvents(matching: moves) { [weak self] _ in MainActor.assumeIsolated { self?.pointerMoved() } },
             NSEvent.addLocalMonitorForEvents(matching: moves) { [weak self] event in
-                MainActor.assumeIsolated { self?.pointerMoved() }
+                // A drag that began in the panel keeps it open, so a slider can be pulled past its end.
+                MainActor.assumeIsolated { self?.pointerMoved(dragging: event.type == .leftMouseDragged) }
                 return event
             },
             NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
@@ -111,12 +112,13 @@ final class PanelController {
         return model.showCompanion && x >= 0 && NSEvent.mouseLocation.y > panel.frame.maxY - model.notch.height
     }
 
-    private func pointerMoved() {
+    private func pointerMoved(dragging: Bool = false) {
         if model.showCompanion {
             let gaze = AppModel.gaze(from: NSPoint(x: panel.frame.midX + model.notch.width / 2 + Layout.companion / 2, y: panel.frame.maxY - 16),
                                      to: NSEvent.mouseLocation)
             if gaze != model.gaze { model.gaze = gaze }
         }
+        guard !dragging else { return }
         // Hidden panels still hear the pointer, and mustn't open where you can't see them.
         let inside = panel.isOnActiveSpace && contains(NSEvent.mouseLocation)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }

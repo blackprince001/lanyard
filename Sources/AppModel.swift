@@ -204,7 +204,7 @@ final class AppModel {
         refreshSetup()
         scanServers()
         syncPlayhead()
-        toolbox.load() // An editor can save a file without the folder noticing.
+        toolbox.load(reading: true) // An editor can save a file without the folder noticing.
         let tick = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.scanServers() }
         }

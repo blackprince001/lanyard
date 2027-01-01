@@ -2,10 +2,13 @@ import AppKit
 import CryptoKit
 import SwiftUI
 
-/// A switch that runs one command. docs/TOOLS.md describes the file it comes from.
+/// A switch or slider that runs one command. docs/TOOLS.md describes the file it comes from.
 struct Tool: Identifiable, Equatable {
+    /// A switch keeps its command running. A slider runs it for a moment: as it is to read the level, and with a number on the end to set it.
+    enum Kind: String, CaseIterable { case `switch`, slider }
     var id: String
     var title: String
+    var kind = Kind.switch
     var subtitle = ""
     var icon = "switch.2"
     var tint = CustomBadge.Tint.blue
@@ -33,7 +36,7 @@ enum ToolReader {
         guard data.count <= BadgeReader.maxBytes else { throw BadgeProblem("TOO_LARGE", "A tool can be 16 KB at most.") }
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw BadgeProblem("BAD_JSON", "This isn't a JSON object.") }
         guard json["lanyard"] as? Int == 1 else { throw BadgeProblem("UNSUPPORTED_VERSION", "lanyard must be 1.", field: "lanyard") }
-        try only(["lanyard", "title", "subtitle", "icon", "color", "switch"], in: json, "")
+        try only(["lanyard", "title", "subtitle", "icon", "color"] + Tool.Kind.allCases.map(\.rawValue), in: json, "")
 
         guard let title = try text(json, "title", 24), !title.isEmpty else { throw BadgeProblem("MISSING_FIELD", "A tool needs a title.", field: "title") }
         var tool = Tool(id: id, title: title)
@@ -50,23 +53,28 @@ enum ToolReader {
             }
             tool.tint = tint
         }
-        guard let body = json["switch"] as? [String: Any] else { throw BadgeProblem("MISSING_FIELD", "A tool needs a switch.", field: "switch") }
-        try only(["run"], in: body, "switch.")
-        guard let run = body["run"] as? [String], let program = run.first else {
-            throw BadgeProblem("MISSING_FIELD", "switch.run is a list: the program's full path, then its arguments.", field: "switch.run")
+        let kinds = Tool.Kind.allCases.filter { json[$0.rawValue] != nil }
+        guard kinds.count == 1, let body = json[kinds[0].rawValue] as? [String: Any] else {
+            throw BadgeProblem("MISSING_FIELD", "A tool needs a switch or a slider, and only one of them.", field: "switch")
         }
-        guard program.hasPrefix("/"), !program.hasSuffix("/") else { throw BadgeProblem("BAD_PROGRAM", "Start with the program's full path, such as /usr/bin/caffeinate.", field: "switch.run") }
+        tool.kind = kinds[0]
+        let field = tool.kind.rawValue + ".run"
+        try only(["run"], in: body, tool.kind.rawValue + ".")
+        guard let run = body["run"] as? [String], let program = run.first else {
+            throw BadgeProblem("MISSING_FIELD", "\(field) is a list: the program's full path, then its arguments.", field: field)
+        }
+        guard program.hasPrefix("/"), !program.hasSuffix("/") else { throw BadgeProblem("BAD_PROGRAM", "Start with the program's full path, such as /usr/bin/caffeinate.", field: field) }
         tool.run = run
         // Counted as it's shown, quotes and all, so the page where you allow it always has room.
         guard run.count <= 20, tool.command.unicodeScalars.count <= 400 else {
-            throw BadgeProblem("TOO_LONG", "A command can have 20 parts and 400 characters at most. Put longer ones in a script.", field: "switch.run")
+            throw BadgeProblem("TOO_LONG", "A command can have 20 parts and 400 characters at most. Put longer ones in a script.", field: field)
         }
-        guard run.allSatisfy(isVisible) else { throw BadgeProblem("HIDDEN_TEXT", "The command has characters you couldn't see.", field: "switch.run") }
+        guard run.allSatisfy(isVisible) else { throw BadgeProblem("HIDDEN_TEXT", "The command has characters you couldn't see.", field: field) }
         tool.definition = hex(SHA256.hash(data: data))
         return tool
     }
 
-    private static func only(_ known: Set<String>, in json: [String: Any], _ path: String) throws {
+    private static func only(_ known: [String], in json: [String: Any], _ path: String) throws {
         if let extra = json.keys.filter({ !known.contains($0) }).sorted().first {
             throw BadgeProblem("UNKNOWN_FIELD", "Lanyard doesn't know \(BadgeReader.clean(String(path + extra.prefix(40)))).", field: path + extra)
         }
@@ -183,7 +191,7 @@ enum ToolCommand {
                 print("Added \(tool.title). Allow it in the notch before it can run.")
             case ("list", 1):
                 for tool in ToolFolder.load() {
-                    print([tool.id, tool.broken == nil ? tool.command : "broken: \(tool.broken!)", ToolRecord.isRunning(tool.id) ? "on" : "off"].joined(separator: "\t"))
+                    print([tool.id, tool.broken == nil ? tool.command : "broken: \(tool.broken!)", tool.kind == .slider ? "slider" : ToolRecord.isRunning(tool.id) ? "on" : "off"].joined(separator: "\t"))
                 }
             case ("remove", 2):
                 guard BadgeReader.isName(arguments[1]), FileManager.default.fileExists(atPath: ToolFolder.file(arguments[1]).path) else {
@@ -206,7 +214,7 @@ enum ToolCommand {
         let file = URL(fileURLWithPath: path)
         guard file.pathExtension == "json", let data = FileManager.default.contents(atPath: file.path) else { throw BadgeProblem("NO_FILE", "Give one .json file.") }
         let tool = try ToolReader.read(data, id: file.deletingPathExtension().lastPathComponent)
-        if let problem = ToolFiles.problem(tool.run[0]) { throw BadgeProblem("BAD_PROGRAM", problem, field: "switch.run") }
+        if let problem = ToolFiles.problem(tool.run[0]) { throw BadgeProblem("BAD_PROGRAM", problem, field: tool.kind.rawValue + ".run") }
         return (tool, data)
     }
 }

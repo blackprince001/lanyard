@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-/// Every tool, whether it's on, and what went wrong. The only way a command gets started is `press`.
+/// Every tool, whether it's on, and what went wrong. A switch's command starts only with `press`.
+/// An allowed slider's runs when you slide it, and when the panel opens, to read the level.
 @MainActor @Observable
 final class ToolBox {
     enum State: Equatable { case off, starting, on(Date), stopping }
@@ -9,6 +10,8 @@ final class ToolBox {
     private(set) var tools: [Tool] = []
     private(set) var problems: [String: String] = [:]
     private(set) var states: [String: State] = [:]
+    /// Where each slider is, 0 to 100, once its command has said.
+    private(set) var levels: [String: Int] = [:]
     /// The seal of each tool as it was when you allowed it.
     private(set) var allowed: [String: String] { didSet { defaults.set(allowed, forKey: "tools") } }
 
@@ -18,8 +21,13 @@ final class ToolBox {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let binary: String?
     @ObservationIgnored private var runs: [String: (run: ToolRun, tool: Tool)] = [:]
+    /// Sliders whose command is busy, its run once it has one, and the newest level still to send it.
+    @ObservationIgnored private var asking: Set<String> = []
+    @ObservationIgnored private var asks: [String: ToolRun] = [:]
+    @ObservationIgnored private var wanted: [String: Int] = [:]
     @ObservationIgnored private var seen: Set<String>?
     @ObservationIgnored private var loads = 0
+    @ObservationIgnored private var toRead = false
     @ObservationIgnored private var swept: Task<Void, Never>?
 
     init(defaults: UserDefaults = .standard, binary: String? = Bundle.main.executablePath) {
@@ -35,14 +43,17 @@ final class ToolBox {
 
     // MARK: Files
 
-    /// Safe to call as often as you like. Only the newest answer counts.
-    func load() {
+    /// Safe to call as often as you like. Only the newest answer counts. `reading` also asks each slider for its level.
+    func load(reading: Bool = false) {
+        if reading { toRead = true }
         loads += 1
         let load = loads, sweep = sweep()
         Task {
             await sweep.value
             let found = await Task.detached { ToolFolder.load() }.value
-            if load == loads { apply(found) }
+            guard load == loads else { return }
+            apply(found)
+            if toRead { toRead = false; for tool in tools where tool.kind == .slider && isAllowed(tool) { ask(tool.id) } }
         }
     }
 
@@ -62,6 +73,7 @@ final class ToolBox {
         if tools != found { tools = found }
         let ids = Set(found.map(\.id))
         for id in problems.keys where !ids.contains(id) { problems[id] = nil }
+        for id in levels.keys where !ids.contains(id) { levels[id] = nil }
         if let new = found.first(where: { seen?.contains($0.id) == false && !isAllowed($0) }) {
             post(Alert(badge: .jobs, title: "New tool", subtitle: new.broken == nil ? "\(new.title) wants to run a command" : "\(new.id) has something wrong with it",
                        action: .tool(new.id), tint: new.tint))
@@ -74,6 +86,7 @@ final class ToolBox {
         guard tool.broken == nil else { return }
         allowed[tool.id] = tool.seal
         problems[tool.id] = nil
+        if tool.kind == .slider { ask(tool.id) }
     }
 
     func remove(_ id: String) {
@@ -84,8 +97,10 @@ final class ToolBox {
             }
         }
         stop(id)
+        wanted[id] = nil
         allowed[id] = nil
         problems[id] = nil
+        levels[id] = nil
         tools.removeAll { $0.id == id }
         removed(id)
     }
@@ -96,7 +111,7 @@ final class ToolBox {
     func press(_ id: String) {
         switch state(id) {
         case .on: stop(id)
-        case .off: start(id)
+        case .off: if tool(id)?.kind != .slider { start(id) }
         case .starting, .stopping: break
         }
     }
@@ -104,29 +119,30 @@ final class ToolBox {
     private func start(_ id: String) {
         states[id] = .starting
         problems[id] = nil
-        let sweep = sweep()
         Task {
-            await sweep.value
-            // Read again now, because what's on screen may be old.
-            let (tool, missing) = await Task.detached { () -> (Tool?, String?) in
-                let tool = ToolFolder.read(id)
-                return (tool, tool?.run.first.flatMap(ToolFiles.problem))
-            }.value
-            guard let tool else { states[id] = .off; load(); return }
-            if let at = tools.firstIndex(where: { $0.id == id }), tools[at] != tool { tools[at] = tool }
-            if tool.broken != nil { return refuse(id, nil) }
-            if let missing { return refuse(id, missing) }
-            guard isAllowed(tool) else { return refuse(id, nil) }
-            guard let binary else { return refuse(id, "Lanyard can't find itself. Open it again.") }
+            guard let (tool, binary) = await ready(id, .switch) else { states[id] = .off; return }
             launch(tool, binary)
         }
     }
 
-    private func refuse(_ id: String, _ why: String?) {
-        states[id] = .off
-        problems[id] = why
-        // Something changed under the switch, so show what.
-        review(id)
+    /// The tool and Lanyard's own path, if it can run right now. If not, it says why, and `showing` opens its page.
+    private func ready(_ id: String, _ kind: Tool.Kind, showing: Bool = true) async -> (Tool, String)? {
+        await sweep().value
+        // Read again now, because what's on screen may be old.
+        let (found, missing) = await Task.detached { () -> (Tool?, String?) in
+            let tool = ToolFolder.read(id)
+            return (tool, tool?.run.first.flatMap(ToolFiles.problem))
+        }.value
+        guard let tool = found else { load(); return nil }
+        if let at = tools.firstIndex(where: { $0.id == id }), tools[at] != tool { tools[at] = tool }
+        let why = tool.broken != nil ? nil : missing ?? (binary == nil ? "Lanyard can't find itself. Open it again." : nil)
+        guard let binary, missing == nil, isAllowed(tool), tool.kind == kind else {
+            problems[id] = why
+            // Something changed under your hand, so show what.
+            if showing { review(id) }
+            return nil
+        }
+        return (tool, binary)
     }
 
     private func launch(_ tool: Tool, _ binary: String) {
@@ -176,9 +192,85 @@ final class ToolBox {
         if report.code == 0 {
             return post(Alert(badge: .jobs, title: "Finished", subtitle: "\(tool.title) turned itself off", action: .tool(tool.id), tint: tool.tint, mood: .happy))
         }
-        let how = report.problem ?? report.line ?? report.signal.map { "It was ended by signal \($0)." } ?? "It stopped with code \(report.code ?? -1)."
+        let how = how(report)
         problems[tool.id] = how
         post(Alert(badge: .jobs, title: "Stopped", subtitle: "\(tool.title): \(how)", action: .tool(tool.id), tint: tool.tint, mood: .sad))
+    }
+
+    // MARK: Sliding
+
+    /// Moves a slider. Its command gets one level at a time. Levels you pass while it's busy are skipped, never the last one.
+    func slide(_ id: String, to level: Int) {
+        guard let tool = tool(id), tool.kind == .slider, isAllowed(tool) else { return }
+        let level = min(100, max(0, level))
+        guard levels[id] != level || problems[id] != nil else { return }
+        levels[id] = level
+        wanted[id] = level
+        ask(id)
+    }
+
+    /// Sends the newest level, or reads the current one if there's nothing to send.
+    private func ask(_ id: String) {
+        guard asking.insert(id).inserted else { return }
+        Task {
+            guard let (tool, binary) = await ready(id, .slider, showing: wanted[id] != nil) else { return answered(id, nil) }
+            send(wanted.removeValue(forKey: id), to: tool, binary)
+        }
+    }
+
+    private func send(_ level: Int?, to tool: Tool, _ binary: String) {
+        let id = tool.id
+        var answer: ToolReport?, late = false
+        do {
+            let run = try ToolRun(id: id, command: tool.run + (level.map { ["\($0)"] } ?? []), binary: binary) { [weak self] report in
+                if let report {
+                    if report.started == nil { answer = report }
+                } else if late {
+                    self?.answered(id, ToolReport(problem: "It took too long to answer."))
+                } else if let answer {
+                    self?.answered(id, answer)
+                } else {
+                    self?.unanswered(id)
+                }
+            }
+            asks[id] = run
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self, weak run] in
+                guard let self, let run, asks[id] === run else { return }
+                late = true
+                run.stop()
+            }
+        } catch {
+            answered(id, ToolReport(problem: "Lanyard has moved or been replaced. Quit it and open it again."))
+        }
+    }
+
+    /// The guard went without a word, so the command may still be running.
+    private func unanswered(_ id: String) {
+        Task {
+            await Task.detached { ToolRecord.sweep(id) }.value
+            answered(id, ToolReport(problem: "Something ended Lanyard's guard, so Lanyard stopped it."))
+        }
+    }
+
+    /// nil means it never ran, and `ready` has already said why.
+    private func answered(_ id: String, _ report: ToolReport?) {
+        asking.remove(id)
+        asks[id] = nil
+        guard tool(id) != nil else { wanted[id] = nil; return }
+        guard let report else { wanted[id] = nil; levels[id] = nil; return }
+        if report.code == 0, let level = report.line.flatMap(Double.init), 0...100 ~= level {
+            problems[id] = nil
+            if wanted[id] == nil { levels[id] = Int(level.rounded()) }
+        } else {
+            wanted[id] = nil
+            levels[id] = nil
+            problems[id] = report.problem ?? (report.code == 0 ? "It didn't answer with a number from 0 to 100." : how(report))
+        }
+        if wanted[id] != nil { ask(id) }
+    }
+
+    private func how(_ report: ToolReport) -> String {
+        report.problem ?? report.line ?? report.signal.map { "It was ended by signal \($0)." } ?? "It stopped with code \(report.code ?? -1)."
     }
 
     /// The guard went without saying how it ended, so the command may still be running.
@@ -194,11 +286,12 @@ final class ToolBox {
 
     #if DEBUG
     /// For pictures. Saves nothing.
-    func sample(_ tools: [Tool], states: [String: State], allowed: [Tool], problems: [String: String] = [:]) {
+    func sample(_ tools: [Tool], states: [String: State], allowed: [Tool], problems: [String: String] = [:], levels: [String: Int] = [:]) {
         let saved = defaults.dictionary(forKey: "tools")
         self.tools = tools
         self.states = states
         self.problems = problems
+        self.levels = levels
         self.allowed = Dictionary(uniqueKeysWithValues: allowed.map { ($0.id, $0.seal) })
         defaults.set(saved, forKey: "tools")
     }
