@@ -1,10 +1,11 @@
+import SwiftUI
 import XCTest
 @testable import Lanyard
 
 /// Real files, real processes and the real guard, in a folder of their own. Run with --parallel, since some wait out the 5 seconds.
 @MainActor
 final class ToolTests: XCTestCase {
-    private var folder: URL!, defaults: UserDefaults!, suite = "", box: ToolBox!, alerts: [Alert] = []
+    private var folder: URL!, defaults: UserDefaults!, suite = "", box: ToolBox!, alerts: [Lanyard.Alert] = []
     private var oldRoot: URL!
 
     override func setUp() async throws {
@@ -71,8 +72,9 @@ final class ToolTests: XCTestCase {
     }
 
     func testReadsTheExampleInTheDocs() throws {
-        let tool = try ToolReader.read(Data(#"{"lanyard":1,"title":"Awake","subtitle":"Keeps this Mac from sleeping","icon":"cup.and.saucer.fill","color":"teal","switch":{"run":["/usr/bin/caffeinate","-i"]}}"#.utf8), id: "awake")
-        XCTAssertEqual(tool.run, ["/usr/bin/caffeinate", "-i"])
+        let tool = try ToolReader.read(Data(#"{"lanyard":1,"title":"Awake","subtitle":"Keeps this Mac and its screen awake","icon":"cup.and.saucer.fill","color":"teal","switch":{"run":["/usr/bin/caffeinate","-d","-i"]}}"#.utf8), id: "awake")
+        XCTAssertEqual(tool.run, ["/usr/bin/caffeinate", "-d", "-i"])
+        XCTAssertEqual(tool.kind, .switch)
         XCTAssertEqual(tool.tint, .teal)
     }
 
@@ -302,6 +304,138 @@ final class ToolTests: XCTestCase {
         StateFolder.write(ToolRecord(pid: other.processIdentifier, born: 1), id: "test", in: ToolRecord.folder)
         ToolRecord.sweep()
         XCTAssertTrue(other.isRunning)
+    }
+
+    // MARK: Sliding
+
+    /// Keeps its level in `$N.level`, and notes every level it's given in `$N`.
+    private let keeps = #"if [ -n "$1" ]; then echo "$1" >> "$N"; echo "$1" > "$N.level"; fi; cat "$N.level""#
+
+    private func addSlider(_ body: String, at level: Int = 40) async throws {
+        // Not named in the command, because Lanyard asks again when a file named there changes.
+        try write("N='\(note.path)'\n\(body)")
+        try Data("\(level)\n".utf8).write(to: note.appendingPathExtension("level"))
+        try JSONSerialization.data(withJSONObject: ["lanyard": 1, "title": "Test", "slider": ["run": ["/bin/sh", script.path]]])
+            .write(to: ToolFolder.file("test"), options: .atomic)
+        box.load(reading: true)
+        try await until("loads") { box.tool("test") != nil }
+    }
+
+    func testReadsASliderAndRefusesTwoKindsAtOnce() throws {
+        XCTAssertEqual(try ToolReader.read(Data(#"{"lanyard":1,"title":"A","slider":{"run":["/bin/echo"]}}"#.utf8), id: "a").kind, .slider)
+        XCTAssertEqual(code(#"{"lanyard":1,"title":"A","slider":{"run":["/bin/echo"]},"switch":{"run":["/bin/echo"]}}"#), "MISSING_FIELD")
+        XCTAssertEqual(code(#"{"lanyard":1,"title":"A","slider":{"run":["/bin/echo"],"max":5}}"#), "UNKNOWN_FIELD")
+        XCTAssertEqual(code(#"{"lanyard":1,"title":"A"}"#), "MISSING_FIELD")
+    }
+
+    func testASliderRunsNothingUntilAllowedThenReadsItsLevel() async throws {
+        try await addSlider("echo ran >> \"$N\"; \(keeps)")
+        box.slide("test", to: 70)
+        box.press("test")
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(noted(), [])
+        box.allow(box.tool("test")!)
+        try await until("reads") { box.levels["test"] == 40 }
+        XCTAssertEqual(noted(), ["ran"])
+        XCTAssertFalse(ToolRecord.isRunning("test"))
+    }
+
+    func testSlidingAlwaysEndsOnTheLastLevel() async throws {
+        try await addSlider("sleep 0.05; \(keeps)")
+        box.allow(box.tool("test")!)
+        try await until("reads") { box.levels["test"] == 40 }
+        for level in 41...90 {
+            box.slide("test", to: level)
+            XCTAssertEqual(box.levels["test"], level, "it follows your hand at once")
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try await until("arrives") { noted().last == "90" }
+        XCTAssertLessThan(noted().count, 50, "levels passed while it was busy are skipped")
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(box.levels["test"], 90)
+        XCTAssertEqual(box.problems, [:])
+    }
+
+    func testASliderThatFailsSaysWhyAndCanRecover() async throws {
+        try await addSlider(#"[ -e "$N.bad" ] && { echo 'no light' >&2; exit 1; }; \#(keeps)"#)
+        box.allow(box.tool("test")!)
+        try await until("reads") { box.levels["test"] == 40 }
+        try Data().write(to: note.appendingPathExtension("bad"))
+        box.slide("test", to: 50)
+        try await until("says why") { box.problems["test"] == "no light" }
+        XCTAssertNil(box.levels["test"])
+        try FileManager.default.removeItem(at: note.appendingPathExtension("bad"))
+        box.load(reading: true)
+        try await until("recovers") { box.levels["test"] == 40 && box.problems.isEmpty }
+    }
+
+    func testASliderHasToAnswerWithALevel() async throws {
+        try await addSlider("echo 101")
+        box.allow(box.tool("test")!)
+        try await until("says why") { box.problems["test"] == "It didn't answer with a number from 0 to 100." }
+    }
+
+    func testASliderThatNeverAnswersIsStopped() async throws {
+        try await addSlider("echo $$ >> \"$N\"; \(waits)")
+        box.allow(box.tool("test")!)
+        try await until("says why") { box.problems["test"] == "It took too long to answer." }
+        XCTAssertFalse(Processes.isAlive(try XCTUnwrap(Int32(noted()[0]))))
+    }
+
+    func testAChangedSliderHasToAskAgain() async throws {
+        try await addSlider(keeps)
+        box.allow(box.tool("test")!)
+        try await until("reads") { box.levels["test"] == 40 }
+        try write("echo new >> '\(note.path)'; echo 1")
+        var reviewed: [String] = []
+        box.review = { reviewed.append($0) }
+        box.slide("test", to: 50)
+        try await until("refuses") { reviewed == ["test"] }
+        XCTAssertEqual(noted(), [])
+        XCTAssertFalse(box.isAllowed(box.tool("test")!))
+    }
+
+    func testSlidersTakeTwoPlacesInTheRow() {
+        func row(_ kinds: [Tool.Kind]) -> Int { ToolRow.fitting(kinds.enumerated().map { Tool(id: "\($0.offset)", title: "", kind: $0.element) }) }
+        XCTAssertEqual(row([.switch, .switch, .slider]), 3)
+        XCTAssertEqual(row([.slider, .slider]), 2)
+        XCTAssertEqual(row([.switch, .switch, .switch, .switch]), 4)
+        XCTAssertEqual(row([.switch, .switch, .slider, .switch]), 2, "the slider doesn't fit beside the more button")
+        XCTAssertEqual(row([.switch, .slider, .slider]), 2)
+    }
+
+    /// Real mouse events, in a window off the edge of the screen.
+    func testDraggingMovesTheSlider() async throws {
+        try await addSlider(keeps)
+        box.allow(box.tool("test")!)
+        try await until("reads") { box.levels["test"] == 40 }
+        let slider = ToolSlider(box: box, tool: box.tool("test")!, fill: .orange, ink: .black, text: .black)
+        let window = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: 300, height: Layout.tool), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: slider.frame(width: 300))
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        try await Task.sleep(for: .milliseconds(100))
+        func send(_ type: NSEvent.EventType, _ x: CGFloat) throws {
+            window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 18), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+        try send(.leftMouseDown, 150)
+        try await until("a click goes straight there") { box.levels["test"] == 50 }
+        try send(.leftMouseDragged, 222)
+        try await until("follows") { box.levels["test"] == 75 }
+        try send(.leftMouseDragged, 900)
+        try await until("stops at the end") { box.levels["test"] == 100 }
+        try send(.leftMouseUp, 900)
+        try await until("reaches the command") { noted().last == "100" }
+    }
+
+    func testBothEndsOfASliderAreReachable() {
+        XCTAssertEqual(ToolSlider.level(at: -20, width: 300, end: 11), 0)
+        XCTAssertEqual(ToolSlider.level(at: 5, width: 300, end: 11), 0)
+        XCTAssertEqual(ToolSlider.level(at: 150, width: 300, end: 11), 50)
+        XCTAssertEqual(ToolSlider.level(at: 295, width: 300, end: 11), 100)
+        XCTAssertEqual(ToolSlider.level(at: 400, width: 300, end: 11), 100)
     }
 
     // MARK: What it's given

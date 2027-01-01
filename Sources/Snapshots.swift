@@ -54,7 +54,7 @@ enum Snapshots {
         func tool(_ id: String, _ title: String, _ subtitle: String, _ icon: String, _ tint: CustomBadge.Tint, _ run: [String]) -> Tool {
             Tool(id: id, title: title, subtitle: subtitle, icon: icon, tint: tint, run: run, definition: id)
         }
-        let awake = tool("awake", "Awake", "Keeps this Mac from sleeping", "cup.and.saucer.fill", .teal, ["/usr/bin/caffeinate", "-i"])
+        let awake = tool("awake", "Awake", "Keeps this Mac and its screen awake", "cup.and.saucer.fill", .teal, ["/usr/bin/caffeinate", "-d", "-i"])
         let database = tool("database", "Shop database", "Postgres for the shop", "cylinder.split.1x2.fill", .blue, ["/opt/homebrew/opt/postgresql@17/bin/postgres", "-D", "/Users/me/Library/Application Support/shop db", "-p", "5433"])
         let tunnel = tool("tunnel", "Tunnel", "Shares localhost:3000", "network", .orange, ["/opt/homebrew/bin/cloudflared", "tunnel", "run", "shop"])
         let odd = Tool(id: "old-one", title: "old-one", icon: "exclamationmark.triangle.fill", broken: "Lanyard doesn't know switch.shell.")
@@ -62,6 +62,17 @@ enum Snapshots {
         box.sample([awake, database, tunnel, odd], states: ["awake": .on(.now.addingTimeInterval(-7400))], allowed: [awake, tunnel])
         save(model, "8-tools", folder)
         for id in ["awake", "database", "old-one"] { model.mode = .tool(id); save(model, "8-tool-\(id)", folder) }
+        var light = tool("keyboard-light", "Keyboard light", "How bright the keys are", "light.max", .orange, ["/Users/me/.local/bin/keyboard-light"])
+        light.kind = .slider
+        for level in [0, 40, 100] {
+            model.mode = .overview
+            box.sample([awake, tunnel, light], states: [:], allowed: [awake, tunnel, light], levels: [light.id: level]); save(model, "8-tools-slider-\(level)", folder)
+        }
+        box.sample([awake, light], states: [:], allowed: [awake, light], levels: [light.id: 40])
+        model.mode = .tool(light.id); save(model, "8-tool-slider", folder)
+        model.mode = .tools; save(model, "8-tools-slider-page", folder)
+        box.sample([awake, light], states: [:], allowed: [awake]); model.mode = .overview; save(model, "8-tools-slider-new", folder)
+        model.mode = .tool(light.id); save(model, "8-tool-slider-new", folder)
         box.sample([awake, database, tunnel, odd, tool("vpn", "VPN", "", "lock.fill", .green, ["/bin/sleep"])], states: ["awake": .on(.now.addingTimeInterval(-7400))],
                    allowed: [awake, tunnel], problems: ["tunnel": "error: no tunnel called shop"])
         model.mode = .overview; save(model, "8-tools-five", folder)
